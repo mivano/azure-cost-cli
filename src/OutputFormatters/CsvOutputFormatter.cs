@@ -263,7 +263,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteThreshold(ThresholdSettings settings, ThresholdResult result)
     {
         using var writer = new StringWriter();
-        using var csv = new CsvWriter(writer, new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture));
+        using var csv = new CsvWriter(writer, new CsvConfiguration(CultureInfo.CurrentCulture));
         csv.WriteField("SubCommand");
         csv.WriteField("IsThresholdExceeded");
         csv.WriteField("ActualValue");
@@ -272,8 +272,8 @@ public class CsvOutputFormatter : BaseOutputFormatter
         csv.NextRecord();
         csv.WriteField(result.SubCommand);
         csv.WriteField(result.IsThresholdExceeded);
-        csv.WriteField(result.ActualValue?.ToString("F4", CultureInfo.InvariantCulture) ?? "");
-        csv.WriteField(result.ThresholdValue?.ToString("F4", CultureInfo.InvariantCulture) ?? "");
+        csv.WriteField(result.ActualValue?.ToString("F4", csv.Configuration.CultureInfo) ?? "");
+        csv.WriteField(result.ThresholdValue?.ToString("F4", csv.Configuration.CultureInfo) ?? "");
         csv.WriteField(result.Message);
         csv.NextRecord();
         Console.Write(writer.ToString());
@@ -299,7 +299,7 @@ public class CustomDoubleConverter : DoubleConverter
         return value switch
         {
             null => string.Empty,
-            double number => number.ToString("F8", CultureInfo.InvariantCulture),
+            double number => number.ToString("F8", row.Configuration.CultureInfo),
             _ => throw new InvalidOperationException("The value is not a double.")
         };
     }
