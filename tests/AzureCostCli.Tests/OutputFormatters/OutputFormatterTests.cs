@@ -2,6 +2,8 @@ using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.DailyCost;
 using AzureCostCli.Commands.DetectAnomaly;
+using AzureCostCli.Commands.Threshold;
+using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
 using Shouldly;
@@ -10,6 +12,7 @@ using CsvHelper;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Spectre.Console;
+using Spectre.Console.Cli;
 using Xunit;
 
 namespace AzureCostCli.Tests.OutputFormatters;
@@ -177,6 +180,193 @@ public class CsvOutputFormatterTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    [Theory]
+    [InlineData("en-US", false, false, "12.50000000")]
+    [InlineData("de-DE", false, false, "12,50000000")]
+    [InlineData("de-DE", true, false, "12,50000000")]
+    [InlineData("en-US", true, true, "12,50000000")]
+    public async Task WriteDailyCost_UsesCurrentCultureForNumbers(
+        string cultureName, bool includeTags, bool commaDecimal, string expectedCost)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.GetCultureInfo(cultureName).Clone();
+            if (commaDecimal)
+                culture.NumberFormat.NumberDecimalSeparator = ",";
+            CultureInfo.CurrentCulture = culture;
+            Console.SetOut(output);
+
+            var costs = new[]
+            {
+                new CostDailyItem(new DateOnly(2023, 1, 15), "Test Resource", 12.5, 13.75, "USD",
+                    new Dictionary<string, string> { ["Team"] = "One, Two" })
+            };
+            await _formatter.WriteDailyCost(new DailyCostSettings { IncludeTags = includeTags }, costs);
+
+            using var reader = new StringReader(output.ToString());
+            using var csv = new CsvReader(reader, culture);
+            csv.Read().ShouldBeTrue();
+            csv.ReadHeader();
+            csv.Read().ShouldBeTrue();
+            csv.GetField("Cost").ShouldBe(expectedCost);
+            csv.GetField<double>("Cost").ShouldBe(12.5);
+            csv.GetField<double>("CostUsd").ShouldBe(13.75);
+            if (includeTags)
+                csv.GetField("Team").ShouldBe("One, Two");
+            csv.Read().ShouldBeFalse();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            Console.SetOut(originalOut);
+        }
+    }
+
+    [Theory]
+    [InlineData("en-US", "12.5000", "13.7500")]
+    [InlineData("de-DE", "12,5000", "13,7500")]
+    public async Task WriteThreshold_UsesCurrentCultureForNumbers(
+        string cultureName, string expectedActual, string expectedThreshold)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(cultureName);
+            CultureInfo.CurrentCulture = culture;
+            Console.SetOut(output);
+
+            await _formatter.WriteThreshold(new ThresholdSettings(),
+                new ThresholdResult("daily-change", true, 12.5, 13.75, "A, B"));
+            await _formatter.WriteThreshold(new ThresholdSettings(),
+                new ThresholdResult("daily-change", false, null, null, "No values"));
+
+            using var reader = new StringReader(output.ToString());
+            using var csv = new CsvReader(reader, culture);
+            csv.Read().ShouldBeTrue();
+            csv.ReadHeader();
+            csv.Read().ShouldBeTrue();
+            csv.GetField("ActualValue").ShouldBe(expectedActual);
+            csv.GetField("ThresholdValue").ShouldBe(expectedThreshold);
+            csv.GetField<double>("ActualValue").ShouldBe(12.5);
+            csv.GetField<double>("ThresholdValue").ShouldBe(13.75);
+            csv.GetField("Message").ShouldBe("A, B");
+            csv.Read().ShouldBeTrue();
+            csv.Read().ShouldBeTrue();
+            csv.GetField("ActualValue").ShouldBeEmpty();
+            csv.GetField("ThresholdValue").ShouldBeEmpty();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            Console.SetOut(originalOut);
+        }
+    }
+
+    [Theory]
+    [InlineData("de-DE", "en-US", "12.50000000")]
+    [InlineData("en-US", "de-DE", "12,50000000")]
+    public async Task CsvCultureOverride_AppliesToDailyThresholdAndWhatIf(
+        string currentCultureName, string csvCultureName, string expectedCost)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            var currentCulture = CultureInfo.GetCultureInfo(currentCultureName);
+            var csvCulture = CultureInfo.GetCultureInfo(csvCultureName);
+            CultureInfo.CurrentCulture = currentCulture;
+            Console.SetOut(output);
+
+            var costs = new[]
+            {
+                new CostDailyItem(new DateOnly(2023, 1, 15), "Resource", 12.5, 13.75, "USD", null)
+            };
+            await _formatter.WriteDailyCost(new DailyCostSettings { CsvCulture = csvCulture }, costs);
+            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
+            {
+                csv.Read().ShouldBeTrue();
+                csv.ReadHeader();
+                csv.Read().ShouldBeTrue();
+                csv.GetField("Cost").ShouldBe(expectedCost);
+                csv.GetField<double>("CostUsd").ShouldBe(13.75);
+                csv.GetField<DateOnly>("Date").ShouldBe(new DateOnly(2023, 1, 15));
+            }
+
+            output.GetStringBuilder().Clear();
+            await _formatter.WriteThreshold(new ThresholdSettings { CsvCulture = csvCulture },
+                new ThresholdResult("daily-change", true, 12.5, 13.75, "A, B"));
+            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
+            {
+                csv.Read().ShouldBeTrue();
+                csv.ReadHeader();
+                csv.Read().ShouldBeTrue();
+                csv.GetField<double>("ActualValue").ShouldBe(12.5);
+                csv.GetField<double>("ThresholdValue").ShouldBe(13.75);
+                csv.GetField("Message").ShouldBe("A, B");
+            }
+
+            output.GetStringBuilder().Clear();
+            var comparison = new DevTestComparisonItem("resource", "group", "product", "meter",
+                "region", "USD", "hour", 12.5, 1.0, 12.5, null, null, null, null);
+            await _formatter.WriteDevTestComparison(new WhatIfSettings { CsvCulture = csvCulture }, new[] { comparison });
+            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
+            {
+                csv.Read().ShouldBeTrue();
+                csv.ReadHeader();
+                csv.Read().ShouldBeTrue();
+                csv.GetField("Quantity").ShouldBe(expectedCost);
+            }
+
+            CultureInfo.CurrentCulture.ShouldBe(currentCulture);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            Console.SetOut(originalOut);
+        }
+    }
+}
+
+[Collection("ConsoleOutputTests")]
+public class CsvCultureOptionTests
+{
+    [Theory]
+    [InlineData("cost")]
+    [InlineData("what-if")]
+    public async Task CsvCultureOption_ParsesAndRejectsInvalidValues(string command)
+    {
+        var app = new CommandApp();
+        app.Configure(config =>
+        {
+            config.PropagateExceptions();
+            config.AddCommand<CostCultureCommand>("cost");
+            config.AddCommand<WhatIfCultureCommand>("what-if");
+        });
+
+        (await app.RunAsync(new[] { command, "--csv-culture", "en-US" })).ShouldBe(0);
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(
+            () => app.RunAsync(new[] { command, "--csv-culture", "not_a_valid_culture!" }));
+        exception.Message.ShouldContain("not_a_valid_culture!");
+    }
+
+    public class CostCultureCommand : AsyncCommand<AzureCostCli.Commands.CostSettings>
+    {
+        public override Task<int> ExecuteAsync(CommandContext context, AzureCostCli.Commands.CostSettings settings,
+            CancellationToken cancellationToken) => Task.FromResult(settings.CsvCulture?.Name == "en-US" ? 0 : 1);
+    }
+
+    public class WhatIfCultureCommand : AsyncCommand<WhatIfSettings>
+    {
+        public override Task<int> ExecuteAsync(CommandContext context, WhatIfSettings settings,
+            CancellationToken cancellationToken) => Task.FromResult(settings.CsvCulture?.Name == "en-US" ? 0 : 1);
     }
 }
 
@@ -656,4 +846,3 @@ public class ConsoleOutputFormatterTests
         result.ShouldNotContain("Detected Anomalies");
     }
 }
-

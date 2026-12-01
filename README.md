@@ -85,6 +85,7 @@ OPTIONS:
         --query           JMESPath query string. See http://jmespath.org/ for more information and examples  
         --useUSD          Force the use of USD for the currency. Defaults to false to use the currency returned by the API        
         --skipHeader      Skip header creation for specific output formats. Useful when appending the output from multiple runs into one file. Defaults to false 
+        --csv-culture     Override the culture used for CSV numbers, dates and delimiter.
         --filter          Filter the output by the specified properties. Defaults to no filtering and can be multiple values.
         --includeTags     Include Tags from the selected dimension. Valid only for DailyCost report and output to Json, JsonC or Csv. Ignored in the rest of reports and output formats.
     -m, --metric           ActualCost    The metric to use for the costs. Defaults to ActualCost. (ActualCost, AmortizedCost)    
@@ -819,10 +820,13 @@ Date        Cost (EUR) Breakdown
 
 ### Csv
 
-A CSV format. It will output the results in a CSV format which can be used in Excel or other tools. It will use the default culture of your system to format the numbers. If you combine the output of multiple runs into one file (like using the `>>` to append to a file), you can use the `--skipHeader` parameter to prevent the header from being written multiple times.
+A CSV format. It will output the results in a CSV format which can be used in Excel or other tools. It will use the default culture of your system to format the numbers and select the field delimiter (for example, `;` in German culture). If you combine the output of multiple runs into one file (like using the `>>` to append to a file), you can use the `--skipHeader` parameter to prevent the header from being written multiple times.
+
+Use `--csv-culture <CULTURE>` to override the system culture for CSV numbers, dates and the field delimiter without affecting other output formats. For example, `--csv-culture en-US` produces dot decimal separators and comma-delimited fields regardless of the system culture; `--csv-culture de-DE` produces comma decimal separators and semicolon-delimited fields. Specify the same culture for each run when appending CSV output.
 
 ```bash
 azure-cost accumulatedCost -s 574385a9-08e9-49fe-91a2-27660d92b8f5 -o csv > cost.csv
+azure-cost accumulatedCost -o csv --csv-culture en-US > cost-us.csv
 ```
 
 ```csv
