@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands;
@@ -6,6 +7,7 @@ namespace AzureCostCli.Commands;
 public interface ICostSettings
 {
     bool SkipHeader { get; set; }
+    CultureInfo? CsvCulture { get; set; }
     OutputFormat Output { get; set; } 
     string Query { get; set; }
 }
@@ -62,6 +64,10 @@ public class CostSettings : LogCommandSettings, ICostSettings
     [Description("Skip header creation for specific output formats. Useful when appending the output from multiple runs into one file. Defaults to false.")]
     [DefaultValue(false)]
     public bool SkipHeader { get; set; }
+
+    [CommandOption("--csv-culture <CULTURE>")]
+    [Description("Culture for CSV numbers, dates and delimiter (e.g. en-US). Defaults to the system culture.")]
+    public CultureInfo? CsvCulture { get; set; }
 
     [CommandOption("--filter")]
     [Description("Filter the output by the specified properties. Defaults to no filtering and can be multiple values.")]

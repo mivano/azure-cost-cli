@@ -1,5 +1,6 @@
 using System.Dynamic;
 using System.Globalization;
+using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
@@ -22,13 +23,13 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,
         AccumulatedCostDetails accumulatedCostDetails)
     {
-        return ExportToCsv(settings.SkipHeader, accumulatedCostDetails.Costs);
+        return ExportToCsv(settings, accumulatedCostDetails.Costs);
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
         int totalCount = 0, double totalCost = 0, string currency = "USD")
     {
-        return ExportToCsv(settings.SkipHeader, resources);
+        return ExportToCsv(settings, resources);
     }
 
     public override Task WriteBudgets(BudgetsSettings settings, IEnumerable<BudgetItem> budgets)
@@ -59,7 +60,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
             return (object)expando;
         }).ToList();
 
-        return ExportToCsv(settings.SkipHeader, flatBudgets);
+        return ExportToCsv(settings, flatBudgets);
     }
 
     public override Task WriteDailyCost(DailyCostSettings settings, IEnumerable<CostDailyItem> dailyCosts)
@@ -89,21 +90,21 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 dailyCostWithTags.Add(expando);
             }
 
-            return ExportToCsv(settings.SkipHeader, dailyCostWithTags);
+            return ExportToCsv(settings, dailyCostWithTags);
         }
         else
-            return ExportToCsv(settings.SkipHeader, dailyCosts);
+            return ExportToCsv(settings, dailyCosts);
     }
 
     public override Task WriteAnomalyDetectionResults(DetectAnomalySettings settings,
         List<AnomalyDetectionResult> anomalies)
     {
-        return ExportToCsv(settings.SkipHeader, anomalies);
+        return ExportToCsv(settings, anomalies);
     }
 
     public override Task WriteRegions(RegionsSettings settings, IReadOnlyCollection<AzureRegion> regions)
     {
-        return ExportToCsv(settings.SkipHeader, regions);
+        return ExportToCsv(settings, regions);
     }
 
     public override Task WriteCostByTag(CostByTagSettings settings,
@@ -134,7 +135,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
         }
 
 
-        return ExportToCsv(settings.SkipHeader, resourcesWithTagAndValue);
+        return ExportToCsv(settings, resourcesWithTagAndValue);
     }
 
     public override Task WritePricesPerRegion(WhatIfSettings settings,
@@ -171,7 +172,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
         }
 
         // Write the CSV
-        return ExportToCsv(settings.SkipHeader, resources);
+        return ExportToCsv(settings, resources);
     }
 
     public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
@@ -186,7 +187,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
         AddDiffRows(diffRows, "ResourceGroup", accumulatedCostSource.ByResourceGroupCosts.ToList(),
             accumulatedCostTarget.ByResourceGroupCosts.ToList(), settings.UseUSD);
 
-        return ExportToCsv(settings.SkipHeader, diffRows);
+        return ExportToCsv(settings, diffRows);
     }
 
     private static void AddDiffRows(List<object> rows, string category,
@@ -236,15 +237,15 @@ public class CsvOutputFormatter : BaseOutputFormatter
 
     public override Task WriteDevTestComparison(WhatIfSettings settings, IEnumerable<DevTestComparisonItem> items)
     {
-        return ExportToCsv(settings.SkipHeader, items);
+        return ExportToCsv(settings, items);
     }
 
 
-    private static Task ExportToCsv(bool skipHeader, IEnumerable<object> resources)
+    private static Task ExportToCsv(ICostSettings settings, IEnumerable<object> resources)
     {
-        var config = new CsvConfiguration(CultureInfo.CurrentCulture)
+        var config = new CsvConfiguration(settings.CsvCulture ?? CultureInfo.CurrentCulture)
         {
-            HasHeaderRecord = skipHeader == false
+            HasHeaderRecord = settings.SkipHeader == false
         };
 
         using (var writer = new StringWriter())
@@ -263,7 +264,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteThreshold(ThresholdSettings settings, ThresholdResult result)
     {
         using var writer = new StringWriter();
-        using var csv = new CsvWriter(writer, new CsvConfiguration(CultureInfo.CurrentCulture));
+        using var csv = new CsvWriter(writer, new CsvConfiguration(settings.CsvCulture ?? CultureInfo.CurrentCulture));
         csv.WriteField("SubCommand");
         csv.WriteField("IsThresholdExceeded");
         csv.WriteField("ActualValue");
