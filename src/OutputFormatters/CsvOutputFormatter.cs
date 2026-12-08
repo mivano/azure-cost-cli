@@ -282,7 +282,8 @@ public class CsvOutputFormatter : BaseOutputFormatter
 /// column per member of the first record; other records have a column per public readable property in
 /// declaration order. Collection properties (arrays, lists) are left out when a header is written;
 /// without a header they are written in place as a field per element (none when empty, one empty field
-/// when null), as CsvHelper 33 did. Tags are written as <c>key:value;key:value</c>.
+/// when null), which matches CsvHelper 33 for the string and record elements the commands write. Tags are
+/// written as <c>key:value;key:value</c>.
 /// </summary>
 internal sealed class CsvColumns
 {
@@ -293,7 +294,6 @@ internal sealed class CsvColumns
         Names = names;
         _properties = properties;
     }
-
 
     public string[] Names { get; }
 

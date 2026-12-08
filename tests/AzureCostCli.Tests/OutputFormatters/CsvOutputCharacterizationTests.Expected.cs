@@ -93,7 +93,7 @@ public partial class CsvOutputCharacterizationTests
             + "{d:2024-01-31}\u061B-0.50000000\u061B1234567.89100000\u061BUSD\r\n"
             + "{d:2024-02-29}\u061B0.00000000\u061B0.00000001\u061BEUR\r\n",
         ["Anomalies-SkipHeader__en-US"] =
-            "\"a,b\",{d:2024-05-06},\"say \"\"hi\"\"\",42.42420000,SignificantChange,\"CostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\",\"CostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\",\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            "\"a,b\",{d:2024-05-06},\"say \"\"hi\"\"\",42.42420000,SignificantChange,\"CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\",\"CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\",\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
             + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage,{d:2024-05-07},New cost,-3.00000000,NewCost\r\n",
         ["Anomalies-SkipHeader__invariant-override"] =
@@ -101,11 +101,11 @@ public partial class CsvOutputCharacterizationTests
             + "line2, Cost = -1, CostUsd = -1,1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage,{d:2024-05-07},New cost,-3.00000000,NewCost\r\n",
         ["Anomalies-SkipHeader__multi-char-separator"] =
-            "a,b||{d:2024-05-06}||\"say \"\"hi\"\"\"||42.42420000||SignificantChange||CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }||CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }||\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            "a,b||{d:2024-05-06}||\"say \"\"hi\"\"\"||42.42420000||SignificantChange||CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }||CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }||\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
             + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage||{d:2024-05-07}||New cost||-3.00000000||NewCost\r\n",
         ["Anomalies-SkipHeader__nl-NL-current"] =
-            "a,b;{d:2024-05-06};\"say \"\"hi\"\"\";42,42420000;SignificantChange;CostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12,5, CostUsd = 13,75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] };CostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567,891, CostUsd = 0, Currency = USD, Tags =  };\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            "a,b;{d:2024-05-06};\"say \"\"hi\"\"\";42,42420000;SignificantChange;CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12,5, CostUsd = 13,75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] };CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567,891, CostUsd = 0, Currency = USD, Tags =  };\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
             + "line2, Cost = -1, CostUsd = -1,1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage;{d:2024-05-07};New cost;-3,00000000;NewCost\r\n",
         ["Anomalies-SkipHeader__nl-NL-override"] =
@@ -113,7 +113,7 @@ public partial class CsvOutputCharacterizationTests
             + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage;{d:2024-05-07};New cost;-3,00000000;NewCost\r\n",
         ["Anomalies-SkipHeader__non-ascii-separator"] =
-            "a,b\u061B{d:2024-05-06}\u061B\"say \"\"hi\"\"\"\u061B42.42420000\u061BSignificantChange\u061BCostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\u061BCostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\u061B\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            "a,b\u061B{d:2024-05-06}\u061B\"say \"\"hi\"\"\"\u061B42.42420000\u061BSignificantChange\u061BCostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\u061BCostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\u061B\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
             + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
             + "Storage\u061B{d:2024-05-07}\u061BNew cost\u061B-3.00000000\u061BNewCost\r\n",
         ["Anomalies__en-US"] =
