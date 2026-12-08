@@ -93,14 +93,23 @@ public class CsvOutputFormatterTests
         var withEmptyTags = await CaptureDailyCostCsv(Build(new Dictionary<string, string>()));
 
         withNullTags.ShouldBe(withEmptyTags);
+        var lines = withNullTags.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToList();
         if (includeTaggedItem)
-            withNullTags.ShouldContain("Environment");
+        {
+            lines[0].ShouldEndWith(",Environment");
+            lines.ShouldContain(l => l.StartsWith("Tagged,") && l.EndsWith(",Production"));
+            lines.ShouldContain(l => l.StartsWith("Untagged,") && l.EndsWith(","));
+        }
+        else
+        {
+            lines[0].ShouldBe("Name,Date,Cost,Currency,CostUsd");
+        }
     }
 
     private async Task<string> CaptureDailyCostCsv(IEnumerable<CostDailyItem> dailyCosts)
     {
         var originalOut = Console.Out;
-        var output = new StringWriter();
+        using var output = new StringWriter();
         try
         {
             Console.SetOut(output);
