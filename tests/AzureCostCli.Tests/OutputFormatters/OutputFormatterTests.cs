@@ -98,7 +98,7 @@ public class CsvOutputFormatterTests
         
         try
         {
-            var settings = new DailyCostSettings { IncludeTags = false };
+            var settings = new DailyCostSettings { IncludeTags = false, CsvCulture = CultureInfo.GetCultureInfo("en-US") };
             var dailyCosts = new List<CostDailyItem>
             {
                 new(new DateOnly(2023, 1, 15), "Test Resource", 100.0, 105.0, "USD", null),
@@ -109,8 +109,9 @@ public class CsvOutputFormatterTests
             await _formatter.WriteDailyCost(settings, dailyCosts);
             var csvOutput = output.ToString();
 
-            // Assert - Validate CSV can be parsed with current culture
-            var records = ReadCsv(csvOutput, CultureInfo.CurrentCulture);
+            // Assert - Validate CSV can be parsed with the explicit CSV culture (host-independent;
+            // fallback separators are covered by the characterization tests)
+            var records = ReadCsv(csvOutput, settings.CsvCulture!);
             records.Count.ShouldBe(2);
             
             // Validate header exists (culture-agnostic check)
@@ -142,7 +143,7 @@ public class CsvOutputFormatterTests
         
         try
         {
-            var settings = new AzureCostCli.Commands.CostByResource.CostByResourceSettings();
+            var settings = new AzureCostCli.Commands.CostByResource.CostByResourceSettings { CsvCulture = CultureInfo.GetCultureInfo("en-US") };
             var resources = new List<CostResourceItem>
             {
                 new(100.0, 105.0, "/subscriptions/123/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/test-vm", 
@@ -167,8 +168,8 @@ public class CsvOutputFormatterTests
             csvOutput.ShouldContain("Microsoft.Compute/virtualMachines");
             csvOutput.ShouldContain("East US");
             
-            // Validate it's parseable CSV with current culture
-            var records = ReadCsv(csvOutput, CultureInfo.CurrentCulture);
+            // Validate it's parseable CSV with the explicit CSV culture (host-independent)
+            var records = ReadCsv(csvOutput, settings.CsvCulture!);
             records.Count.ShouldBe(1);
         }
         finally
