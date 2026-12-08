@@ -70,7 +70,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
             var dailyCostWithTags = new List<dynamic>();
 
             // Get all the unique tag values first
-            var tags = dailyCosts.SelectMany(a => a.Tags).Select(a => a.Key).Distinct().OrderBy(a => a).ToList();
+            var tags = dailyCosts.SelectMany(a => a.Tags ?? Enumerable.Empty<KeyValuePair<string, string>>()).Select(a => a.Key).Distinct().OrderBy(a => a).ToList();
 
             // Map the dailyCosts to a dynamic object with the tags as columns
             foreach (var dailyCost in dailyCosts)
@@ -83,8 +83,8 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 expando.CostUsd = dailyCost.CostUsd;
                 foreach (var tag in tags)
                 {
-                    var tagValue = dailyCost.Tags.FirstOrDefault(a => a.Key == tag);
-                    ((IDictionary<string, object>)expando)[tag] = tagValue.Value;
+                    var tagValue = dailyCost.Tags?.FirstOrDefault(a => a.Key == tag);
+                    ((IDictionary<string, object?>)expando)[tag] = tagValue?.Value;
                 }
 
                 dailyCostWithTags.Add(expando);
