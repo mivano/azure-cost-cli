@@ -250,7 +250,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
         if (records.Count == 0)
             return Task.CompletedTask;
 
-        var columns = CsvColumns.For(records[0]);
+        var columns = CsvColumns.For(records[0], includeCollections: settings.SkipHeader);
         var rows = records.Select(record => columns.Values(record, culture));
 
         Console.Write(CsvTable.Write(culture, settings.SkipHeader ? null : columns.Names, rows));
@@ -280,8 +280,9 @@ public class CsvOutputFormatter : BaseOutputFormatter
 /// The columns of a CSV export and how each value is turned into text. Keeps the output of the
 /// CsvHelper 33 auto-mapping that users rely on: dynamic records (<see cref="ExpandoObject"/>) have a
 /// column per member of the first record; other records have a column per public readable property in
-/// declaration order, except collections (arrays, lists), which are left out. Tags are written as
-/// <c>key:value;key:value</c>.
+/// declaration order. Collection properties (arrays, lists) are left out when a header is written;
+/// without a header they are written in place as a field per element (none when empty, one empty field
+/// when null), as CsvHelper 33 did. Tags are written as <c>key:value;key:value</c>.
 /// </summary>
 internal sealed class CsvColumns
 {
@@ -293,9 +294,10 @@ internal sealed class CsvColumns
         _properties = properties;
     }
 
+
     public string[] Names { get; }
 
-    public static CsvColumns For(object firstRecord)
+    public static CsvColumns For(object firstRecord, bool includeCollections)
     {
         if (firstRecord is IDictionary<string, object?> dynamicRecord)
             return new CsvColumns(dynamicRecord.Keys.ToArray(), null);
@@ -303,9 +305,7 @@ internal sealed class CsvColumns
         var properties = firstRecord.GetType()
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanRead && p.GetMethod!.IsPublic && p.GetIndexParameters().Length == 0)
-            .Where(p => p.PropertyType == typeof(string)
-                        || p.PropertyType == typeof(Dictionary<string, string>)
-                        || !typeof(IEnumerable).IsAssignableFrom(p.PropertyType))
+            .Where(p => includeCollections || !IsCollection(p.PropertyType))
             .ToArray();
         return new CsvColumns(properties.Select(p => p.Name).ToArray(), properties);
     }
@@ -319,8 +319,21 @@ internal sealed class CsvColumns
                 .ToArray();
         }
 
-        return _properties.Select(p => Format(p.GetValue(record), culture)).ToArray();
+        var values = new List<string?>(_properties.Length);
+        foreach (var property in _properties)
+        {
+            var value = property.GetValue(record);
+            if (IsCollection(property.PropertyType) && value != null)
+                values.AddRange(((IEnumerable)value).Cast<object?>().Select(element => Format(element, culture)));
+            else
+                values.Add(Format(value, culture));
+        }
+
+        return values.ToArray();
     }
+
+    private static bool IsCollection(Type type) =>
+        type != typeof(string) && type != typeof(Dictionary<string, string>) && typeof(IEnumerable).IsAssignableFrom(type);
 
     private static string? Format(object? value, CultureInfo culture) => value switch
     {
@@ -352,6 +365,8 @@ internal static class CsvTable
             {
                 Separator = separator[0],
                 ShouldQuote = (field, _, _, _) => StartsOrEndsWithSpace(field),
+                // Without a header, collection properties make the field count differ per record.
+                ValidateFieldCount = false,
             };
             using var csv = CsvWriter.Create(text, options, leaveOpen: true);
             if (header != null)
@@ -373,7 +388,7 @@ internal static class CsvTable
     }
 
     private static bool IsCsvHelperSeparator(string separator) =>
-        separator.Length == 1 && char.IsAscii(separator[0]) && separator[0] is not ('\r' or '\n' or '"');
+        separator.Length == 1 && char.IsAscii(separator[0]) && separator[0] is not ('\0' or '\r' or '\n' or '"');
 
     private static bool StartsOrEndsWithSpace(ReadOnlySpan<char> field) =>
         field.Length > 0 && (field[0] == ' ' || field[^1] == ' ');

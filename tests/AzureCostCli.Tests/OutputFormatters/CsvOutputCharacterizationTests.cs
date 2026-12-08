@@ -93,7 +93,11 @@ public partial class CsvOutputCharacterizationTests
             new DailyCostSettings { CsvCulture = c, IncludeTags = true }, new List<CostDailyItem>()),
         ["Anomalies"] = (f, c) => f.WriteAnomalyDetectionResults(
             new DetectAnomalySettings { CsvCulture = c }, Anomalies()),
+        ["Anomalies-SkipHeader"] = (f, c) => f.WriteAnomalyDetectionResults(
+            new DetectAnomalySettings { CsvCulture = c, SkipHeader = true }, Anomalies()),
         ["Regions"] = (f, c) => f.WriteRegions(new RegionsSettings { CsvCulture = c }, Regions()),
+        // Without a header, CsvHelper 33 wrote the elements of collection properties as extra fields.
+        ["Regions-SkipHeader"] = (f, c) => f.WriteRegions(new RegionsSettings { CsvCulture = c, SkipHeader = true }, Regions()),
         ["CostByTag"] = (f, c) => f.WriteCostByTag(new CostByTagSettings { CsvCulture = c }, ByTag()),
         ["PricesPerRegion"] = (f, c) => f.WritePricesPerRegion(new WhatIfSettings { CsvCulture = c }, Prices()),
         ["Diff"] = (f, c) => f.WriteAccumulatedDiffCost(new DiffSettings { CsvCulture = c },
@@ -110,7 +114,7 @@ public partial class CsvOutputCharacterizationTests
     public async Task CsvOutput_IsByteIdentical(string scenario, string cultureMode)
     {
         var actual = await Render(scenario, cultureMode);
-        var expected = Expected(scenario, cultureMode, EffectiveCulture(cultureMode));
+        var expected = Expected(scenario, cultureMode, EffectiveCulture(cultureMode), CultureModes[cultureMode].Current());
         actual.ShouldBe(expected);
     }
 
@@ -285,7 +289,9 @@ public partial class CsvOutputCharacterizationTests
     };
 }
 
-[Collection("ConsoleOutputTests")]
+// The CSV quoting rule of CsvHelper 33 (checked against 33.1.0): a field is quoted when it contains the
+// separator, a quote, CR or LF, or starts or ends with a space. CsvTable must apply it for every list
+// separator, whether it writes with CsvHelper 34 (single ASCII characters) or with its own fallback.
 public class CsvTableSeparatorTests
 {
     private static readonly string[] Fields =
@@ -297,17 +303,16 @@ public class CsvTableSeparatorTests
     public static TheoryData<int> Separators()
     {
         var data = new TheoryData<int>();
+        // CsvHelper 33 rejected CR, LF, quote and space as separators.
         for (var c = 1; c < 128; c++)
-            if (c is not ('\r' or '\n' or '"'))
+            if (c is not ('\r' or '\n' or '"' or ' '))
                 data.Add(c);
         return data;
     }
 
-    // Every ASCII list separator gives the quoting of CsvHelper 33: a field is quoted when it contains the
-    // separator, a quote, CR or LF, or starts or ends with a space.
     [Theory]
     [MemberData(nameof(Separators))]
-    public void Write_QuotesAsCsvHelper33_ForEveryAsciiSeparator(int separatorCode)
+    public void Write_UsesCsvHelper33Quoting_ForEveryAsciiSeparator(int separatorCode)
     {
         var separator = ((char)separatorCode).ToString();
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
@@ -325,7 +330,8 @@ public class CsvTableSeparatorTests
     [InlineData("||")]
     [InlineData(";;;")]
     [InlineData("")]
-    public void Write_QuotesAsCsvHelper33_ForOtherSeparators(string separator)
+    [InlineData("\0")]
+    public void Write_UsesCsvHelper33Quoting_ForOtherSeparators(string separator)
     {
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.TextInfo.ListSeparator = separator;

@@ -160,7 +160,7 @@ public class FormatterGapTests
 
         var output = CaptureConsoleOutput(() => formatter.WriteAccumulatedDiffCost(settings, empty, empty));
 
-        // With no data, CsvHelper produces no output
+        // With no data nothing is written, not even a header
         output.Trim().ShouldBeEmpty();
     }
 

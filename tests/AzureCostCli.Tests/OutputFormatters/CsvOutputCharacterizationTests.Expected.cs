@@ -5,18 +5,23 @@ namespace AzureCostCli.Tests.OutputFormatters;
 // Generated from the output of CsvHelper 33.1.0 (the last release before the 34 redesign) and kept
 // verbatim: these strings ARE the CSV contract. Dates are written in the culture's default format,
 // which comes from the ICU/NLS data of the machine, so they are tokens ({d:...} for a DateOnly,
-// {dt:...} for a DateTime) that are filled in with the culture of the test case.
+// {dt:...} for a DateTime) that are filled in with the CSV culture of the test case. {cd:...} is a
+// DateOnly in the current culture: records nested in collections are written with ToString().
 public partial class CsvOutputCharacterizationTests
 {
-    private static string Expected(string scenario, string cultureMode, CultureInfo culture)
+    private static string Expected(string scenario, string cultureMode, CultureInfo culture, CultureInfo current)
     {
         var template = Golden[$"{scenario}__{cultureMode}"];
-        return DateToken().Replace(template, m => m.Groups["kind"].Value == "dt"
-            ? DateTime.ParseExact(m.Groups["value"].Value, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture).ToString(culture)
-            : DateOnly.ParseExact(m.Groups["value"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString(culture));
+        return DateToken().Replace(template, m => m.Groups["kind"].Value switch
+        {
+            "dt" => DateTime.ParseExact(m.Groups["value"].Value, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
+                .ToString(culture),
+            "d" => DateOnly.ParseExact(m.Groups["value"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString(culture),
+            _ => DateOnly.ParseExact(m.Groups["value"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString(current),
+        });
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\{(?<kind>dt|d):(?<value>[0-9T:-]+)\}")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{(?<kind>dt|d|cd):(?<value>[0-9T:-]+)\}")]
     private static partial System.Text.RegularExpressions.Regex DateToken();
 
     private static readonly Dictionary<string, string> Golden = new()
@@ -87,6 +92,30 @@ public partial class CsvOutputCharacterizationTests
             + "{d:2024-01-01}\u061B1234.56789123\u061B0.10000000\u061Bcaf\u00E9 \u20AC\r\n"
             + "{d:2024-01-31}\u061B-0.50000000\u061B1234567.89100000\u061BUSD\r\n"
             + "{d:2024-02-29}\u061B0.00000000\u061B0.00000001\u061BEUR\r\n",
+        ["Anomalies-SkipHeader__en-US"] =
+            "\"a,b\",{d:2024-05-06},\"say \"\"hi\"\"\",42.42420000,SignificantChange,\"CostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\",\"CostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\",\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage,{d:2024-05-07},New cost,-3.00000000,NewCost\r\n",
+        ["Anomalies-SkipHeader__invariant-override"] =
+            "\"a,b\",{d:2024-05-06},\"say \"\"hi\"\"\",42.42420000,SignificantChange,\"CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12,5, CostUsd = 13,75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\",\"CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567,891, CostUsd = 0, Currency = USD, Tags =  }\",\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1,1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage,{d:2024-05-07},New cost,-3.00000000,NewCost\r\n",
+        ["Anomalies-SkipHeader__multi-char-separator"] =
+            "a,b||{d:2024-05-06}||\"say \"\"hi\"\"\"||42.42420000||SignificantChange||CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }||CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }||\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage||{d:2024-05-07}||New cost||-3.00000000||NewCost\r\n",
+        ["Anomalies-SkipHeader__nl-NL-current"] =
+            "a,b;{d:2024-05-06};\"say \"\"hi\"\"\";42,42420000;SignificantChange;CostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12,5, CostUsd = 13,75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] };CostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567,891, CostUsd = 0, Currency = USD, Tags =  };\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1,1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage;{d:2024-05-07};New cost;-3,00000000;NewCost\r\n",
+        ["Anomalies-SkipHeader__nl-NL-override"] =
+            "a,b;{d:2024-05-06};\"say \"\"hi\"\"\";42,42420000;SignificantChange;CostDailyItem { Date = {cd:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] };CostDailyItem { Date = {cd:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  };\"CostDailyItem { Date = {cd:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage;{d:2024-05-07};New cost;-3,00000000;NewCost\r\n",
+        ["Anomalies-SkipHeader__non-ascii-separator"] =
+            "a,b\u061B{d:2024-05-06}\u061B\"say \"\"hi\"\"\"\u061B42.42420000\u061BSignificantChange\u061BCostDailyItem { Date = {d:2024-03-01}, Name = a,b, Cost = 12.5, CostUsd = 13.75, Currency = EUR, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\u061BCostDailyItem { Date = {d:2024-03-02}, Name =  lead, Cost = 1234567.891, CostUsd = 0, Currency = USD, Tags =  }\u061B\"CostDailyItem { Date = {d:2024-12-31}, Name = line1\n"
+            + "line2, Cost = -1, CostUsd = -1.1, Currency = USD, Tags = System.Collections.Generic.Dictionary`2[System.String,System.String] }\"\r\n"
+            + "Storage\u061B{d:2024-05-07}\u061BNew cost\u061B-3.00000000\u061BNewCost\r\n",
         ["Anomalies__en-US"] =
             "Name,DetectionDate,Message,CostDifference,AnomalyType\r\n"
             + "\"a,b\",{d:2024-05-06},\"say \"\"hi\"\"\",42.42420000,SignificantChange\r\n"
@@ -441,6 +470,24 @@ public partial class CsvOutputCharacterizationTests
             "kind\u061Bid\u061Bname\u061Btype\u061Btags\u061Bproperties\u061BEast US\u061BWest Europe\r\n"
             + "legacy\u061B/usage/1\u061Ba,b\u061BMicrosoft.Consumption/usageDetails\u061Benv:prod;cc:1;2\u061BAzureCostCli.CostApi.UsageProperties\u061B1234.50000000\u061B0.12345679\r\n"
             + "modern\u061B/usage/2\u061B\"say \"\"hi\"\"\"\u061Bt\u061B\u061B\u061B0.00000000\u061B\r\n",
+        ["Regions-SkipHeader__en-US"] =
+            "westeurope,Europe,europe,West Europe,Netherlands,52.36670000,4.90000000,region,True,2014,iso,soc,False,\"a,b\",public,az,northeurope,\"https://x/?a=1,2\",,northeurope,\r\n"
+            + "x,\"say \"\"hi\"\"\",g,\" lead\",a;b,-33.86000000,151.20000000,t,False,,True,d,a,z,p,q,s1,s2,s3,i\r\n",
+        ["Regions-SkipHeader__invariant-override"] =
+            "westeurope,Europe,europe,West Europe,Netherlands,52.36670000,4.90000000,region,True,2014,iso,soc,False,\"a,b\",public,az,northeurope,\"https://x/?a=1,2\",,northeurope,\r\n"
+            + "x,\"say \"\"hi\"\"\",g,\" lead\",a;b,-33.86000000,151.20000000,t,False,,True,d,a,z,p,q,s1,s2,s3,i\r\n",
+        ["Regions-SkipHeader__multi-char-separator"] =
+            "westeurope||Europe||europe||West Europe||Netherlands||52.36670000||4.90000000||region||True||2014||iso||soc||False||a,b||public||az||northeurope||https://x/?a=1,2||||northeurope||\r\n"
+            + "x||\"say \"\"hi\"\"\"||g||\" lead\"||a;b||-33.86000000||151.20000000||t||False||||True||d||a||z||p||q||s1||s2||s3||i\r\n",
+        ["Regions-SkipHeader__nl-NL-current"] =
+            "westeurope;Europe;europe;West Europe;Netherlands;52,36670000;4,90000000;region;True;2014;iso;soc;False;a,b;public;az;northeurope;https://x/?a=1,2;;northeurope;\r\n"
+            + "x;\"say \"\"hi\"\"\";g;\" lead\";\"a;b\";-33,86000000;151,20000000;t;False;;True;d;a;z;p;q;s1;s2;s3;i\r\n",
+        ["Regions-SkipHeader__nl-NL-override"] =
+            "westeurope;Europe;europe;West Europe;Netherlands;52,36670000;4,90000000;region;True;2014;iso;soc;False;a,b;public;az;northeurope;https://x/?a=1,2;;northeurope;\r\n"
+            + "x;\"say \"\"hi\"\"\";g;\" lead\";\"a;b\";-33,86000000;151,20000000;t;False;;True;d;a;z;p;q;s1;s2;s3;i\r\n",
+        ["Regions-SkipHeader__non-ascii-separator"] =
+            "westeurope\u061BEurope\u061Beurope\u061BWest Europe\u061BNetherlands\u061B52.36670000\u061B4.90000000\u061Bregion\u061BTrue\u061B2014\u061Biso\u061Bsoc\u061BFalse\u061Ba,b\u061Bpublic\u061Baz\u061Bnortheurope\u061Bhttps://x/?a=1,2\u061B\u061Bnortheurope\u061B\r\n"
+            + "x\u061B\"say \"\"hi\"\"\"\u061Bg\u061B\" lead\"\u061Ba;b\u061B-33.86000000\u061B151.20000000\u061Bt\u061BFalse\u061B\u061BTrue\u061Bd\u061Ba\u061Bz\u061Bp\u061Bq\u061Bs1\u061Bs2\u061Bs3\u061Bi\r\n",
         ["Regions__en-US"] =
             "id,continent,geographyId,displayName,location,latitude,longitude,typeId,isOpen,yearOpen,hasGroundStation,dataResidency,availableTo,availabilityZonesId,productsByRegionLink,productsByRegionLinkNonRegional\r\n"
             + "westeurope,Europe,europe,West Europe,Netherlands,52.36670000,4.90000000,region,True,2014,False,\"a,b\",public,az,\"https://x/?a=1,2\",\r\n"
