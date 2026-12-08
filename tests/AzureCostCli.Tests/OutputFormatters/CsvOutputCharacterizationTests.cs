@@ -45,8 +45,8 @@ public partial class CsvOutputCharacterizationTests
     {
         var data = new TheoryData<string, string>();
         foreach (var scenario in Scenarios.Keys)
-        foreach (var culture in CultureModes.Keys)
-            data.Add(scenario, culture);
+            foreach (var culture in CultureModes.Keys)
+                data.Add(scenario, culture);
         return data;
     }
 
@@ -262,7 +262,10 @@ public partial class CsvOutputCharacterizationTests
     {
         [new UsageDetails
         {
-            kind = "legacy", id = "/usage/1", name = Comma, type = "Microsoft.Consumption/usageDetails",
+            kind = "legacy",
+            id = "/usage/1",
+            name = Comma,
+            type = "Microsoft.Consumption/usageDetails",
             tags = new Dictionary<string, string> { ["env"] = "prod", ["cc"] = "1;2" },
             properties = new UsageProperties { product = "VM", quantity = 1.5 },
         }] = new List<PriceRecord>
@@ -280,4 +283,68 @@ public partial class CsvOutputCharacterizationTests
             0.1, 74.4, 17.451851, 19.0000001),
         new("vm2", Semicolon, "Product", "meter", "eastus", "USD", "1 Hour", 1.5, 2, 3, null, null, null, null),
     };
+}
+
+[Collection("ConsoleOutputTests")]
+public class CsvTableSeparatorTests
+{
+    private static readonly string[] Fields =
+    [
+        "plain", "", " lead", "trail ", "\ttab", "a,b", "a;b", "a|b", "say \"hi\"", "line1\nline2", "line1\r\nline2",
+        "cr\r", "=SUM(A1)", "café €", "x", "1", "#", "\\", "'",
+    ];
+
+    public static TheoryData<int> Separators()
+    {
+        var data = new TheoryData<int>();
+        for (var c = 1; c < 128; c++)
+            if (c is not ('\r' or '\n' or '"'))
+                data.Add(c);
+        return data;
+    }
+
+    // Every ASCII list separator gives the quoting of CsvHelper 33: a field is quoted when it contains the
+    // separator, a quote, CR or LF, or starts or ends with a space.
+    [Theory]
+    [MemberData(nameof(Separators))]
+    public void Write_QuotesAsCsvHelper33_ForEveryAsciiSeparator(int separatorCode)
+    {
+        var separator = ((char)separatorCode).ToString();
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.TextInfo.ListSeparator = separator;
+        var header = new[] { "Name", "Value" };
+        var rows = Fields.Select(f => new string?[] { f, null }).Concat(Fields.Select(f => new string?[] { "x", f }));
+
+        var actual = CsvTable.Write(culture, header, rows);
+
+        actual.ShouldBe(Reference(separator, header, rows));
+    }
+
+    [Theory]
+    [InlineData("\u061B")]
+    [InlineData("||")]
+    [InlineData(";;;")]
+    [InlineData("")]
+    public void Write_QuotesAsCsvHelper33_ForOtherSeparators(string separator)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.TextInfo.ListSeparator = separator;
+        var rows = Fields.Select(f => new string?[] { f, "y" });
+
+        CsvTable.Write(culture, null, rows).ShouldBe(Reference(separator, null, rows));
+    }
+
+    private static string Reference(string separator, string[]? header, IEnumerable<string?[]> rows)
+    {
+        var records = header == null ? rows : rows.Prepend(header);
+        return string.Concat(records.Select(record => string.Join(separator, record.Select(field =>
+        {
+            field ??= "";
+            var quote = field.Contains('"')
+                        || (separator.Length > 0 && field.Contains(separator))
+                        || field.Contains('\r') || field.Contains('\n')
+                        || field.StartsWith(' ') || field.EndsWith(' ');
+            return quote ? "\"" + field.Replace("\"", "\"\"") + "\"" : field;
+        })) + "\r\n"));
+    }
 }

@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Dynamic;
 using System.Globalization;
+using System.Reflection;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
@@ -13,8 +15,6 @@ using AzureCostCli.Commands.Threshold;
 using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
 using CsvHelper;
-using CsvHelper.Configuration;
-using CsvHelper.TypeConversion;
 
 namespace AzureCostCli.OutputFormatters;
 
@@ -243,65 +243,156 @@ public class CsvOutputFormatter : BaseOutputFormatter
 
     private static Task ExportToCsv(ICostSettings settings, IEnumerable<object> resources)
     {
-        var config = new CsvConfiguration(settings.CsvCulture ?? CultureInfo.CurrentCulture)
-        {
-            HasHeaderRecord = settings.SkipHeader == false
-        };
+        var culture = settings.CsvCulture ?? CultureInfo.CurrentCulture;
+        var records = resources.ToList();
 
-        using (var writer = new StringWriter())
-        using (var csv = new CsvWriter(writer, config))
-        {
-            csv.Context.TypeConverterCache.AddConverter<double>(new CustomDoubleConverter());
-            csv.Context.TypeConverterCache.AddConverter<Dictionary<string, string>>(new TagsConverter());
-            csv.WriteRecords(resources);
+        // Nothing is written for an empty sequence, not even a header: the columns come from the records.
+        if (records.Count == 0)
+            return Task.CompletedTask;
 
-            Console.Write(writer.ToString());
-        }
+        var columns = CsvColumns.For(records[0]);
+        var rows = records.Select(record => columns.Values(record, culture));
 
+        Console.Write(CsvTable.Write(culture, settings.SkipHeader ? null : columns.Names, rows));
         return Task.CompletedTask;
     }
 
     public override Task WriteThreshold(ThresholdSettings settings, ThresholdResult result)
     {
-        using var writer = new StringWriter();
-        using var csv = new CsvWriter(writer, new CsvConfiguration(settings.CsvCulture ?? CultureInfo.CurrentCulture));
-        csv.WriteField("SubCommand");
-        csv.WriteField("IsThresholdExceeded");
-        csv.WriteField("ActualValue");
-        csv.WriteField("ThresholdValue");
-        csv.WriteField("Message");
-        csv.NextRecord();
-        csv.WriteField(result.SubCommand);
-        csv.WriteField(result.IsThresholdExceeded);
-        csv.WriteField(result.ActualValue?.ToString("F4", csv.Configuration.CultureInfo) ?? "");
-        csv.WriteField(result.ThresholdValue?.ToString("F4", csv.Configuration.CultureInfo) ?? "");
-        csv.WriteField(result.Message);
-        csv.NextRecord();
-        Console.Write(writer.ToString());
+        var culture = settings.CsvCulture ?? CultureInfo.CurrentCulture;
+        string[] header = ["SubCommand", "IsThresholdExceeded", "ActualValue", "ThresholdValue", "Message"];
+        string?[] row =
+        [
+            result.SubCommand,
+            result.IsThresholdExceeded.ToString(),
+            result.ActualValue?.ToString("F4", culture) ?? "",
+            result.ThresholdValue?.ToString("F4", culture) ?? "",
+            result.Message
+        ];
+
+        // The threshold CSV always has a header.
+        Console.Write(CsvTable.Write(culture, header, [row]));
         return Task.CompletedTask;
     }
 }
 
-public class TagsConverter : DefaultTypeConverter
+/// <summary>
+/// The columns of a CSV export and how each value is turned into text. Keeps the output of the
+/// CsvHelper 33 auto-mapping that users rely on: dynamic records (<see cref="ExpandoObject"/>) have a
+/// column per member of the first record; other records have a column per public readable property in
+/// declaration order, except collections (arrays, lists), which are left out. Tags are written as
+/// <c>key:value;key:value</c>.
+/// </summary>
+internal sealed class CsvColumns
 {
-    public override string ConvertToString(object value, IWriterRow row, MemberMapData memberMapData)
+    private readonly PropertyInfo[]? _properties;
+
+    private CsvColumns(string[] names, PropertyInfo[]? properties)
     {
-        if (value == null)
-            return string.Empty;
-        var tags = (Dictionary<string, string>)value;
-        return string.Join(";", tags.Select(a => $"{a.Key}:{a.Value}"));
+        Names = names;
+        _properties = properties;
     }
+
+    public string[] Names { get; }
+
+    public static CsvColumns For(object firstRecord)
+    {
+        if (firstRecord is IDictionary<string, object?> dynamicRecord)
+            return new CsvColumns(dynamicRecord.Keys.ToArray(), null);
+
+        var properties = firstRecord.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.GetMethod!.IsPublic && p.GetIndexParameters().Length == 0)
+            .Where(p => p.PropertyType == typeof(string)
+                        || p.PropertyType == typeof(Dictionary<string, string>)
+                        || !typeof(IEnumerable).IsAssignableFrom(p.PropertyType))
+            .ToArray();
+        return new CsvColumns(properties.Select(p => p.Name).ToArray(), properties);
+    }
+
+    public string?[] Values(object record, CultureInfo culture)
+    {
+        if (_properties == null)
+        {
+            var dynamicRecord = (IDictionary<string, object?>)record;
+            return Names.Select(name => Format(dynamicRecord.TryGetValue(name, out var value) ? value : null, culture))
+                .ToArray();
+        }
+
+        return _properties.Select(p => Format(p.GetValue(record), culture)).ToArray();
+    }
+
+    private static string? Format(object? value, CultureInfo culture) => value switch
+    {
+        null => null,
+        string text => text,
+        double number => number.ToString("F8", culture),
+        bool flag => flag.ToString(),
+        Dictionary<string, string> tags => string.Join(";", tags.Select(a => $"{a.Key}:{a.Value}")),
+        IFormattable formattable => formattable.ToString(null, culture),
+        _ => value.ToString()
+    };
 }
 
-public class CustomDoubleConverter : DoubleConverter
+/// <summary>
+/// Writes rows of text fields as CSV, separated by the list separator of the culture and ended with CRLF.
+/// A field is quoted when it contains the separator, a quote, CR or LF, or starts or ends with a space;
+/// quotes inside it are doubled.
+/// </summary>
+internal static class CsvTable
 {
-    public override string ConvertToString(object value, IWriterRow row, MemberMapData memberMapData)
+    public static string Write(CultureInfo culture, string[]? header, IEnumerable<string?[]> rows)
     {
-        return value switch
+        var separator = culture.TextInfo.ListSeparator;
+        using var text = new StringWriter();
+
+        if (IsCsvHelperSeparator(separator))
         {
-            null => string.Empty,
-            double number => number.ToString("F8", row.Configuration.CultureInfo),
-            _ => throw new InvalidOperationException("The value is not a double.")
-        };
+            var options = new CsvWriterOptions
+            {
+                Separator = separator[0],
+                ShouldQuote = (field, _, _, _) => StartsOrEndsWithSpace(field),
+            };
+            using var csv = CsvWriter.Create(text, options, leaveOpen: true);
+            if (header != null)
+                csv.WriteHeader(header);
+            foreach (var row in rows)
+                csv.WriteRecord(row);
+        }
+        else
+        {
+            // CsvHelper 34 only writes single ASCII character separators. Some cultures use another list
+            // separator (fa-IR: U+061B) and on Windows it can be customised to up to three characters.
+            if (header != null)
+                WriteRecord(text, separator, header);
+            foreach (var row in rows)
+                WriteRecord(text, separator, row);
+        }
+
+        return text.ToString();
+    }
+
+    private static bool IsCsvHelperSeparator(string separator) =>
+        separator.Length == 1 && char.IsAscii(separator[0]) && separator[0] is not ('\r' or '\n' or '"');
+
+    private static bool StartsOrEndsWithSpace(ReadOnlySpan<char> field) =>
+        field.Length > 0 && (field[0] == ' ' || field[^1] == ' ');
+
+    private static void WriteRecord(TextWriter text, string separator, string?[] fields)
+    {
+        for (var i = 0; i < fields.Length; i++)
+        {
+            if (i > 0)
+                text.Write(separator);
+
+            var field = fields[i] ?? "";
+            var quote = field.Contains('"')
+                        || (separator.Length > 0 && field.Contains(separator))
+                        || field.AsSpan().IndexOfAny('\r', '\n') >= 0
+                        || StartsOrEndsWithSpace(field);
+            text.Write(quote ? $"\"{field.Replace("\"", "\"\"")}\"" : field);
+        }
+
+        text.Write("\r\n");
     }
 }
