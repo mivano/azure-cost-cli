@@ -615,6 +615,40 @@ public class AzureCostApiRetriever : ICostRetriever
         return items;
     }
 
+    /// <summary>
+    /// Parses the tag strings returned by the Cost Management API ("key":"value") into a dictionary.
+    /// The quote-colon-quote sequence separates key and value, so keys and values may contain colons (URLs, timestamps, \"app:owner\").
+    /// </summary>
+    internal static Dictionary<string, string> ParseTags(IEnumerable<JsonElement> tagsArray)
+    {
+        var tags = new Dictionary<string, string>();
+
+        foreach (var tagElement in tagsArray)
+        {
+            var tagString = tagElement.GetString();
+            if (string.IsNullOrEmpty(tagString)) continue;
+
+            // The API returns "key":"value". Prefer the quote-colon-quote separator so keys and values
+            // may both contain colons; fall back to the first colon for unquoted input.
+            var index = tagString.IndexOf("\":\"", StringComparison.Ordinal);
+            var separatorLength = 3;
+            if (index < 0)
+            {
+                index = tagString.IndexOf(':');
+                separatorLength = 1;
+            }
+
+            if (index <= 0) continue; // Not in the format "key:value"
+
+            var key = tagString.Substring(0, index).Trim('"');
+            var value = tagString.Substring(index + separatorLength).Trim('"');
+            if (key.Length == 0) continue;
+            tags[key] = value;
+        }
+
+        return tags;
+    }
+
     public async Task<IEnumerable<CostDailyItem>> RetrieveDailyCost(bool includeDebugOutput,
         Scope scope, string[] filter, MetricType metric, string dimension,
         TimeframeType timeFrame, DateOnly from, DateOnly to, bool includeTags)
@@ -695,18 +729,7 @@ public class AzureCostApiRetriever : ICostRetriever
             {
                 var tagsArray = row[5].EnumerateArray().ToArray();
 
-                tags = new Dictionary<string, string>();
-
-                foreach (var tagString in tagsArray)
-                {
-                    var parts = tagString.GetString().Split(':');
-                    if (parts.Length == 2) // Ensure the string is in the format "key:value"
-                    {
-                        var key = parts[0].Trim('"'); // Remove quotes from the key
-                        var tagValue = parts[1].Trim('"'); // Remove quotes from the value
-                        tags[key] = tagValue;
-                    }
-                }
+                tags = ParseTags(tagsArray);
                 currency = row[6].ToString();
             }
 
@@ -960,18 +983,7 @@ public class AzureCostApiRetriever : ICostRetriever
             // Assuming row[tagsColumn] contains the tags array
             var tagsArray = row[tagsColumn].EnumerateArray().ToArray();
 
-            Dictionary<string, string> tags = new Dictionary<string, string>();
-
-            foreach (var tagString in tagsArray)
-            {
-                var parts = tagString.GetString().Split(':');
-                if (parts.Length == 2) // Ensure the string is in the format "key:value"
-                {
-                    var key = parts[0].Trim('"'); // Remove quotes from the key
-                    var value = parts[1].Trim('"'); // Remove quotes from the value
-                    tags[key] = value;
-                }
-            }
+            var tags = ParseTags(tagsArray);
 
             int currencyColumn = excludeMeterDetails ? 9 : 12;
             string currency = row[currencyColumn].GetString();
