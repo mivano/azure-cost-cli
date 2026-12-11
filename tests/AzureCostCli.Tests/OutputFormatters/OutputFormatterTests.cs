@@ -72,6 +72,57 @@ public class CsvOutputFormatterTests
         await _formatter.WriteDailyCost(settings, dailyCosts);
     }
 
+    [Theory]
+    [InlineData(true)]  // one item with tags, one without
+    [InlineData(false)] // no item has tags
+    public async Task WriteDailyCost_WithTagsAndNullTags_MatchesOutputForEmptyTags(bool includeTaggedItem)
+    {
+        var date = new DateOnly(2023, 1, 15);
+        var tagged = new CostDailyItem(date, "Tagged", 100.0, 105.0, "USD",
+            new Dictionary<string, string> { ["Environment"] = "Production" });
+
+        List<CostDailyItem> Build(Dictionary<string, string>? tags)
+        {
+            var items = new List<CostDailyItem> { new(date, "Untagged", 50.0, 52.5, "USD", tags) };
+            if (includeTaggedItem)
+                items.Insert(0, tagged);
+            return items;
+        }
+
+        var withNullTags = await CaptureDailyCostCsv(Build(null));
+        var withEmptyTags = await CaptureDailyCostCsv(Build(new Dictionary<string, string>()));
+
+        withNullTags.ShouldBe(withEmptyTags);
+        var lines = withNullTags.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToList();
+        if (includeTaggedItem)
+        {
+            lines[0].ShouldEndWith(",Environment");
+            lines.ShouldContain(l => l.StartsWith("Tagged,") && l.EndsWith(",Production"));
+            lines.ShouldContain(l => l.StartsWith("Untagged,") && l.EndsWith(","));
+        }
+        else
+        {
+            lines[0].ShouldBe("Name,Date,Cost,Currency,CostUsd");
+        }
+    }
+
+    private async Task<string> CaptureDailyCostCsv(IEnumerable<CostDailyItem> dailyCosts)
+    {
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            Console.SetOut(output);
+            var settings = new DailyCostSettings { IncludeTags = true, CsvCulture = CultureInfo.InvariantCulture };
+            await _formatter.WriteDailyCost(settings, dailyCosts);
+            return output.ToString();
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
     [Fact]
     public async Task WriteCostByResource_WithResources_ShouldNotThrow()
     {
