@@ -98,7 +98,7 @@ public class CsvOutputFormatterTests
         
         try
         {
-            var settings = new DailyCostSettings { IncludeTags = false };
+            var settings = new DailyCostSettings { IncludeTags = false, CsvCulture = CultureInfo.GetCultureInfo("en-US") };
             var dailyCosts = new List<CostDailyItem>
             {
                 new(new DateOnly(2023, 1, 15), "Test Resource", 100.0, 105.0, "USD", null),
@@ -109,11 +109,9 @@ public class CsvOutputFormatterTests
             await _formatter.WriteDailyCost(settings, dailyCosts);
             var csvOutput = output.ToString();
 
-            // Assert - Validate CSV can be parsed with current culture
-            using var reader = new StringReader(csvOutput);
-            using var csv = new CsvReader(reader, CultureInfo.CurrentCulture);
-            
-            var records = csv.GetRecords<dynamic>().ToList();
+            // Assert - Validate CSV can be parsed with the explicit CSV culture (host-independent;
+            // fallback separators are covered by the characterization tests)
+            var records = ReadCsv(csvOutput, settings.CsvCulture!);
             records.Count.ShouldBe(2);
             
             // Validate header exists (culture-agnostic check)
@@ -145,7 +143,7 @@ public class CsvOutputFormatterTests
         
         try
         {
-            var settings = new AzureCostCli.Commands.CostByResource.CostByResourceSettings();
+            var settings = new AzureCostCli.Commands.CostByResource.CostByResourceSettings { CsvCulture = CultureInfo.GetCultureInfo("en-US") };
             var resources = new List<CostResourceItem>
             {
                 new(100.0, 105.0, "/subscriptions/123/resourceGroups/test/providers/Microsoft.Compute/virtualMachines/test-vm", 
@@ -170,10 +168,8 @@ public class CsvOutputFormatterTests
             csvOutput.ShouldContain("Microsoft.Compute/virtualMachines");
             csvOutput.ShouldContain("East US");
             
-            // Validate it's parseable CSV with current culture
-            using var reader = new StringReader(csvOutput);
-            using var csv = new CsvReader(reader, CultureInfo.CurrentCulture);
-            var records = csv.GetRecords<dynamic>().ToList();
+            // Validate it's parseable CSV with the explicit CSV culture (host-independent)
+            var records = ReadCsv(csvOutput, settings.CsvCulture!);
             records.Count.ShouldBe(1);
         }
         finally
@@ -208,17 +204,13 @@ public class CsvOutputFormatterTests
             };
             await _formatter.WriteDailyCost(new DailyCostSettings { IncludeTags = includeTags }, costs);
 
-            using var reader = new StringReader(output.ToString());
-            using var csv = new CsvReader(reader, culture);
-            csv.Read().ShouldBeTrue();
-            csv.ReadHeader();
-            csv.Read().ShouldBeTrue();
-            csv.GetField("Cost").ShouldBe(expectedCost);
-            csv.GetField<double>("Cost").ShouldBe(12.5);
-            csv.GetField<double>("CostUsd").ShouldBe(13.75);
+            var records = ReadCsv(output.ToString(), culture);
+            records.Count.ShouldBe(1);
+            records[0]["Cost"].ShouldBe(expectedCost);
+            double.Parse(records[0]["Cost"], culture).ShouldBe(12.5);
+            double.Parse(records[0]["CostUsd"], culture).ShouldBe(13.75);
             if (includeTags)
-                csv.GetField("Team").ShouldBe("One, Two");
-            csv.Read().ShouldBeFalse();
+                records[0]["Team"].ShouldBe("One, Two");
         }
         finally
         {
@@ -247,20 +239,16 @@ public class CsvOutputFormatterTests
             await _formatter.WriteThreshold(new ThresholdSettings(),
                 new ThresholdResult("daily-change", false, null, null, "No values"));
 
-            using var reader = new StringReader(output.ToString());
-            using var csv = new CsvReader(reader, culture);
-            csv.Read().ShouldBeTrue();
-            csv.ReadHeader();
-            csv.Read().ShouldBeTrue();
-            csv.GetField("ActualValue").ShouldBe(expectedActual);
-            csv.GetField("ThresholdValue").ShouldBe(expectedThreshold);
-            csv.GetField<double>("ActualValue").ShouldBe(12.5);
-            csv.GetField<double>("ThresholdValue").ShouldBe(13.75);
-            csv.GetField("Message").ShouldBe("A, B");
-            csv.Read().ShouldBeTrue();
-            csv.Read().ShouldBeTrue();
-            csv.GetField("ActualValue").ShouldBeEmpty();
-            csv.GetField("ThresholdValue").ShouldBeEmpty();
+            // Two threshold results: header, row, header, row.
+            var records = ReadCsv(output.ToString(), culture);
+            records.Count.ShouldBe(3);
+            records[0]["ActualValue"].ShouldBe(expectedActual);
+            records[0]["ThresholdValue"].ShouldBe(expectedThreshold);
+            double.Parse(records[0]["ActualValue"], culture).ShouldBe(12.5);
+            double.Parse(records[0]["ThresholdValue"], culture).ShouldBe(13.75);
+            records[0]["Message"].ShouldBe("A, B");
+            records[2]["ActualValue"].ShouldBeEmpty();
+            records[2]["ThresholdValue"].ShouldBeEmpty();
         }
         finally
         {
@@ -290,40 +278,24 @@ public class CsvOutputFormatterTests
                 new CostDailyItem(new DateOnly(2023, 1, 15), "Resource", 12.5, 13.75, "USD", null)
             };
             await _formatter.WriteDailyCost(new DailyCostSettings { CsvCulture = csvCulture }, costs);
-            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
-            {
-                csv.Read().ShouldBeTrue();
-                csv.ReadHeader();
-                csv.Read().ShouldBeTrue();
-                csv.GetField("Cost").ShouldBe(expectedCost);
-                csv.GetField<double>("CostUsd").ShouldBe(13.75);
-                csv.GetField<DateOnly>("Date").ShouldBe(new DateOnly(2023, 1, 15));
-            }
+            var daily = ReadCsv(output.ToString(), csvCulture).Single();
+            daily["Cost"].ShouldBe(expectedCost);
+            double.Parse(daily["CostUsd"], csvCulture).ShouldBe(13.75);
+            DateOnly.Parse(daily["Date"], csvCulture).ShouldBe(new DateOnly(2023, 1, 15));
 
             output.GetStringBuilder().Clear();
             await _formatter.WriteThreshold(new ThresholdSettings { CsvCulture = csvCulture },
                 new ThresholdResult("daily-change", true, 12.5, 13.75, "A, B"));
-            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
-            {
-                csv.Read().ShouldBeTrue();
-                csv.ReadHeader();
-                csv.Read().ShouldBeTrue();
-                csv.GetField<double>("ActualValue").ShouldBe(12.5);
-                csv.GetField<double>("ThresholdValue").ShouldBe(13.75);
-                csv.GetField("Message").ShouldBe("A, B");
-            }
+            var threshold = ReadCsv(output.ToString(), csvCulture).Single();
+            double.Parse(threshold["ActualValue"], csvCulture).ShouldBe(12.5);
+            double.Parse(threshold["ThresholdValue"], csvCulture).ShouldBe(13.75);
+            threshold["Message"].ShouldBe("A, B");
 
             output.GetStringBuilder().Clear();
             var comparison = new DevTestComparisonItem("resource", "group", "product", "meter",
                 "region", "USD", "hour", 12.5, 1.0, 12.5, null, null, null, null);
             await _formatter.WriteDevTestComparison(new WhatIfSettings { CsvCulture = csvCulture }, new[] { comparison });
-            using (var csv = new CsvReader(new StringReader(output.ToString()), csvCulture))
-            {
-                csv.Read().ShouldBeTrue();
-                csv.ReadHeader();
-                csv.Read().ShouldBeTrue();
-                csv.GetField("Quantity").ShouldBe(expectedCost);
-            }
+            ReadCsv(output.ToString(), csvCulture).Single()["Quantity"].ShouldBe(expectedCost);
 
             CultureInfo.CurrentCulture.ShouldBe(currentCulture);
         }
@@ -332,6 +304,17 @@ public class CsvOutputFormatterTests
             CultureInfo.CurrentCulture = originalCulture;
             Console.SetOut(originalOut);
         }
+    }
+
+    // Reads CSV written with the list separator of the culture into records keyed by header name.
+    private static List<Dictionary<string, string>> ReadCsv(string csv, CultureInfo culture)
+    {
+        using var reader = CsvReader.Create(new StringReader(csv),
+            new CsvReaderOptions { Separator = culture.TextInfo.ListSeparator.Single() });
+        var records = new List<Dictionary<string, string>>();
+        while (reader.Read())
+            records.Add(reader.Current.ToDictionary().ToDictionary(a => a.Key, a => a.Value ?? ""));
+        return records;
     }
 }
 
