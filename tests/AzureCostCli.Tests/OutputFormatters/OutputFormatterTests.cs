@@ -450,12 +450,14 @@ public class TextOutputFormatterTests
     public async Task WriteBudgets_ProducesReadableTextOutput()
     {
         // Arrange
+        var originalCulture = CultureInfo.CurrentCulture;
         var originalOut = Console.Out;
         var output = new StringWriter();
         Console.SetOut(output);
         
         try
         {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
             var settings = new BudgetsSettings();
             var budgets = new List<BudgetItem>
             {
@@ -478,6 +480,7 @@ public class TextOutputFormatterTests
         }
         finally
         {
+            CultureInfo.CurrentCulture = originalCulture;
             Console.SetOut(originalOut);
         }
     }
@@ -603,12 +606,14 @@ public class MarkdownOutputFormatterTests
     public async Task WriteBudgets_ProducesValidMarkdownOutput()
     {
         // Arrange
+        var originalCulture = CultureInfo.CurrentCulture;
         var originalOut = Console.Out;
         var output = new StringWriter();
         Console.SetOut(output);
         
         try
         {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
             var settings = new BudgetsSettings();
             var budgets = new List<BudgetItem>
             {
@@ -631,6 +636,7 @@ public class MarkdownOutputFormatterTests
         }
         finally
         {
+            CultureInfo.CurrentCulture = originalCulture;
             Console.SetOut(originalOut);
         }
     }

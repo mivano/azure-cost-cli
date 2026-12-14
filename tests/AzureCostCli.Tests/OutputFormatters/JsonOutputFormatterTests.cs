@@ -4,6 +4,7 @@ using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
 using Shouldly;
+using System.Globalization;
 using System.Text.Json;
 using Xunit;
 
@@ -138,17 +139,26 @@ public class JsonOutputFormatterTests
     [Fact]
     public void DateOnlyJsonConverter_Read_ParsesDateCorrectly()
     {
-        // Arrange
-        var converter = new DateOnlyJsonConverter();
-        var json = "\"2023-01-15\"";
-        var reader = new System.Text.Json.Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json));
-        reader.Read(); // Move to the string value
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            // Arrange
+            var converter = new DateOnlyJsonConverter();
+            var json = "\"2023-01-15\"";
+            var reader = new System.Text.Json.Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json));
+            reader.Read(); // Move to the string value
 
-        // Act
-        var result = converter.Read(ref reader, typeof(DateOnly), new System.Text.Json.JsonSerializerOptions());
+            // Act
+            var result = converter.Read(ref reader, typeof(DateOnly), new System.Text.Json.JsonSerializerOptions());
 
-        // Assert
-        result.ShouldBe(new DateOnly(2023, 1, 15));
+            // Assert
+            result.ShouldBe(new DateOnly(2023, 1, 15));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Fact]
