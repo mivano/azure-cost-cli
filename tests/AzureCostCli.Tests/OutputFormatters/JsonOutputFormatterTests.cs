@@ -139,21 +139,34 @@ public class JsonOutputFormatterTests
     [Fact]
     public void DateOnlyJsonConverter_Read_ParsesDateCorrectly()
     {
+        // Arrange
+        var converter = new DateOnlyJsonConverter();
+        var json = "\"2023-01-15\"";
+        var reader = new System.Text.Json.Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json));
+        reader.Read(); // Move to the string value
+
+        // Act
+        var result = converter.Read(ref reader, typeof(DateOnly), new System.Text.Json.JsonSerializerOptions());
+
+        // Assert
+        result.ShouldBe(new DateOnly(2023, 1, 15));
+    }
+
+    [Fact]
+    public void DateOnlyJsonConverter_ReadsValuesAndPropertyNames_InPersianCulture()
+    {
         var originalCulture = CultureInfo.CurrentCulture;
         try
         {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-            // Arrange
-            var converter = new DateOnlyJsonConverter();
-            var json = "\"2023-01-15\"";
-            var reader = new System.Text.Json.Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json));
-            reader.Read(); // Move to the string value
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fa-IR");
+            var options = new JsonSerializerOptions();
+            options.Converters.Add(new DateOnlyJsonConverter());
 
-            // Act
-            var result = converter.Read(ref reader, typeof(DateOnly), new System.Text.Json.JsonSerializerOptions());
+            var result = JsonSerializer.Deserialize<Dictionary<DateOnly, DateOnly>>(
+                "{\"2023-01-15\":\"2023-01-16\"}", options);
 
-            // Assert
-            result.ShouldBe(new DateOnly(2023, 1, 15));
+            result.ShouldNotBeNull();
+            result[new DateOnly(2023, 1, 15)].ShouldBe(new DateOnly(2023, 1, 16));
         }
         finally
         {

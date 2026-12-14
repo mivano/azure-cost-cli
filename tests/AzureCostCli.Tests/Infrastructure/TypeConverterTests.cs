@@ -37,31 +37,22 @@ public class DateOnlyTypeConverterTests
     [Fact]
     public void ConvertFrom_ValidDateString_ReturnsDateOnly()
     {
-        var originalCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-            // Arrange
-            var dateString = "2023-01-15";
+        // Arrange
+        var dateString = "2023-01-15";
 
-            // Act
-            var result = _converter.ConvertFrom(dateString);
+        // Act
+        var result = _converter.ConvertFrom(dateString);
 
-            // Assert
-            result.ShouldBe(new DateOnly(2023, 1, 15));
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = originalCulture;
-        }
+        // Assert
+        result.ShouldBe(new DateOnly(2023, 1, 15));
     }
 
     [Fact]
     public void ConvertFrom_ValidDateStringWithCulture_ReturnsDateOnly()
     {
         // Arrange
-        var dateString = "15/01/2023";
-        var culture = new CultureInfo("en-GB");
+        var dateString = "2023-01-15";
+        var culture = new CultureInfo("fa-IR");
 
         // Act
         var result = _converter.ConvertFrom(null, culture, dateString);
