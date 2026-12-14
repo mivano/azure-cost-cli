@@ -35,7 +35,7 @@
       <PackageReference Include="JmesPath.Net" Version="1.1.0" />
       <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
       <PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.0" />
-      <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="all" />
+      <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="all" />
       <PackageReference Include="Polly" Version="8.9.1" />
       <PackageReference Include="Polly.Extensions.Http" Version="3.0.0" />
       <PackageReference Include="Spectre.Console" Version="0.57.2" />
