@@ -51,8 +51,8 @@ public class DateOnlyTypeConverterTests
     public void ConvertFrom_ValidDateStringWithCulture_ReturnsDateOnly()
     {
         // Arrange
-        var dateString = "15/01/2023";
-        var culture = new CultureInfo("en-GB");
+        var dateString = "2023-01-15";
+        var culture = new CultureInfo("fa-IR");
 
         // Act
         var result = _converter.ConvertFrom(null, culture, dateString);
