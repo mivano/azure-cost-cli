@@ -36,4 +36,9 @@ public class DetectAnomalySettings : CostSettings
     [Description("Exclude removed costs. Defaults to false.")]
     [DefaultValue(false)]
     public bool ExcludeRemovedCosts { get; set; }
+
+    [CommandOption("--ingestion-lag-days")]
+    [Description("Trailing days to treat as potential billing ingestion lag before reporting removed costs. Defaults to 2. Set to 0 to disable.")]
+    [DefaultValue(2)]
+    public int IngestionLagDays { get; set; } = 2;
 }
