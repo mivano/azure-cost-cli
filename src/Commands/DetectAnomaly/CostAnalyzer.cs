@@ -13,8 +13,9 @@ public class CostAnalyzer
     private readonly double _thresholdCost;
     private readonly bool _excludeRemovedCosts;
     private readonly int _ingestionLagDays;
+    private readonly TimeProvider _timeProvider;
 
-    public CostAnalyzer(DetectAnomalySettings settings)
+    public CostAnalyzer(DetectAnomalySettings settings, TimeProvider? timeProvider = null)
     {
         _recentActivityDays = settings.RecentActivityDays;
         _significantChange = settings.SignificantChange;
@@ -22,6 +23,7 @@ public class CostAnalyzer
         _thresholdCost = settings.ThresholdCost;
         _excludeRemovedCosts = settings.ExcludeRemovedCosts;
         _ingestionLagDays = Math.Max(0, settings.IngestionLagDays);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public List<AnomalyDetectionResult> AnalyzeCost(List<CostDailyItem> items)
@@ -90,11 +92,13 @@ public class CostAnalyzer
             if (!IsResourceActive(group)) continue;
 
             // Check for significant cost changes using same-weekday Median/MAD seasonality when available.
-            var spanDays = dailySeries[^1].Date.DayNumber - dailySeries[0].Date.DayNumber;
+            var firstDate = dailySeries[0].Date;
+            var spanDays = dailySeries[^1].Date.DayNumber - firstDate.DayNumber;
             var minSeasonalSamples = spanDays >= 14 ? 2 : (spanDays >= 7 ? 1 : 0);
+            var warmUpDays = minSeasonalSamples * 7;
             var sameWeekdayHistory = new List<double>[7];
             for (int d = 0; d < 7; d++) sameWeekdayHistory[d] = new List<double>();
-            sameWeekdayHistory[(int)dailySeries[0].Date.DayOfWeek].Add(dailySeries[0].Cost);
+            sameWeekdayHistory[(int)firstDate.DayOfWeek].Add(dailySeries[0].Cost);
 
             for (int i = 1; i < dailySeries.Count; i++)
             {
@@ -102,7 +106,7 @@ public class CostAnalyzer
                 var yesterday = dailySeries[i - 1];
                 var history = sameWeekdayHistory[(int)today.Date.DayOfWeek];
 
-                if (TryDetectSignificantIncrease(today, yesterday, history, minSeasonalSamples, out var diff, out var message))
+                if (TryDetectSignificantIncrease(today, yesterday, history, firstDate, warmUpDays, out var diff, out var message))
                 {
                     results[(name, AnomalyType.SignificantChange)] = new AnomalyDetectionResult
                     {
@@ -141,31 +145,51 @@ public class CostAnalyzer
         (DateOnly Date, double Cost) today,
         (DateOnly Date, double Cost) yesterday,
         List<double> sameWeekdayHistory,
-        int minSeasonalSamples,
+        DateOnly firstDate,
+        int warmUpDays,
         out double diff,
         out string message)
     {
         diff = 0;
         message = string.Empty;
 
-        if (minSeasonalSamples > 0)
+        if (warmUpDays > 0)
         {
-            // Skip warm-up days until enough same-weekday observations exist to avoid weekend/weekday false spikes.
-            if (sameWeekdayHistory.Count < minSeasonalSamples)
+            // Skip initial seasonal warm-up days to avoid weekend/weekday false spikes.
+            if (today.Date.DayNumber - firstDate.DayNumber < warmUpDays)
             {
                 return false;
             }
 
-            var median = ComputeMedian(sameWeekdayHistory);
-            if (median > 0)
+            if (sameWeekdayHistory.Count > 0)
             {
-                diff = today.Cost - median;
-                if (diff > _thresholdCost && diff / median > _significantChange)
+                var median = ComputeMedian(sameWeekdayHistory);
+                if (median > 0)
                 {
-                    var mad = ComputeMedian(sameWeekdayHistory.Select(v => Math.Abs(v - median)));
-                    if (mad == 0 || ModifiedZScoreFactor * diff / mad > ModifiedZScoreThreshold)
+                    diff = today.Cost - median;
+                    if (diff > _thresholdCost && diff / median > _significantChange)
                     {
-                        message = $"Significant cost change detected at {today.Date} when it went from seasonal median {median:N2} to {today.Cost:N2} (difference of {diff:N2})";
+                        var mad = ComputeMedian(sameWeekdayHistory.Select(v => Math.Abs(v - median)));
+                        if (mad == 0 || ModifiedZScoreFactor * diff / mad > ModifiedZScoreThreshold)
+                        {
+                            message = $"Significant cost change detected at {today.Date} when it went from seasonal median {median:N2} to {today.Cost:N2} (difference of {diff:N2})";
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+            }
+            else
+            {
+                // Past warm-up with no prior same-weekday rows (e.g., weekday-only resource running on a weekend):
+                // fall back to the most recent earlier row.
+                if (yesterday.Cost > 0)
+                {
+                    diff = today.Cost - yesterday.Cost;
+                    if (diff > _thresholdCost && diff / yesterday.Cost > _significantChange)
+                    {
+                        message = $"Significant cost change detected at {today.Date} when it went from {yesterday.Cost:N2} to {today.Cost:N2} (difference of {diff:N2})";
                         return true;
                     }
                 }
@@ -199,7 +223,8 @@ public class CostAnalyzer
 
     private bool IsResourceActive(IEnumerable<CostDailyItem> items)
     {
-        return items.Any(i => i.Date >= DateOnly.FromDateTime(DateTime.Now.AddDays(-_recentActivityDays)));
+        var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+        return items.Any(i => i.Date >= today.AddDays(-_recentActivityDays));
     }
 
     private bool IsSteadyCostIncrease(IReadOnlyList<(DateOnly Date, double Cost)> items)

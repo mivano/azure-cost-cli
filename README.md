@@ -351,9 +351,9 @@ Note that the Json column should be parsed in the analytical tool.
 
 Based on the daily cost data, this command will try to detect anomalies and trends. It will scan for the following anomalies:
 
-- Cost that is stopped; although it is good that the cost is stopped, it might be an indication that something is wrong.
+- Cost that is stopped; although it is good that the cost is stopped, it might be an indication that something is wrong. By default (`--ingestion-lag-days 2`), a genuinely stopped resource is reported two days later to avoid false alerts from billing ingestion lag; set `--ingestion-lag-days 0` to report immediately.
 - Cost that is appearing; the cost was not there before and is now adding to the overall cost.
-- A spike in cost; a deviation from the normal cost pattern
+- A spike in cost; deviations are compared against the same weekday in earlier weeks using a median/MAD baseline (requiring roughly two weeks of data for full seasonal coverage, and early warm-up days in 7+ day windows are skipped to avoid weekend/weekday false spikes). Adding the MAD z-score check on top of `--significant-change` makes detection stricter. Days with no prior same-weekday history after warm-up (such as a weekday-only resource incurring cost on a weekend) and windows shorter than a week fall back to comparing against the previous day. Note for JSON/CSV parsers: the `Message` text for seasonal spikes now reads `"went from seasonal median X"`.
 - A gradual increase in cost; so a service is growing in cost over time.
 
 There are a number of settings you can use to finetune the detection.
