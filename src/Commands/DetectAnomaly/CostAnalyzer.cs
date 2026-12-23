@@ -30,7 +30,9 @@ public class CostAnalyzer
     {
         if (items.Count == 0) return new List<AnomalyDetectionResult>();
 
+        var currentDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
         var latestDatasetDate = items.Max(i => i.Date);
+        var lagReferenceDate = latestDatasetDate > currentDate.AddDays(-1) ? latestDatasetDate : currentDate.AddDays(-1);
         var groupedItems = items
             .GroupBy(i => i.Name)
             .Select(g => g.OrderBy(i => i.Date).ToList())
@@ -71,7 +73,7 @@ public class CostAnalyzer
                     {
                         var endCost = dailySeries[i];
                         var detectionDate = endCost.Date.AddDays(1);
-                        if (latestDatasetDate.DayNumber - detectionDate.DayNumber >= _ingestionLagDays)
+                        if (lagReferenceDate.DayNumber - detectionDate.DayNumber >= _ingestionLagDays)
                         {
                             results[(name, AnomalyType.RemovedCost)] = new AnomalyDetectionResult
                             {

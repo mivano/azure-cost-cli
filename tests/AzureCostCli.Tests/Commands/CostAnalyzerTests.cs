@@ -307,6 +307,45 @@ public class CostAnalyzerTests
     }
 
     [Fact]
+    public void AnalyzeCost_HistoricalWindowWellBeforeClock_ReportsRemovedCost()
+    {
+        var items = new List<CostDailyItem>
+        {
+            Item(new DateOnly(2026, 6, 13), 50),
+            Item(new DateOnly(2026, 6, 14), 0)
+        };
+        var analyzer = CreateAnalyzer(DefaultSettings(ingestionLagDays: 2), clockDate: new DateOnly(2026, 6, 23));
+
+        var results = analyzer.AnalyzeCost(items);
+
+        var anomaly = results.Where(r => r.AnomalyType == AnomalyType.RemovedCost).ShouldHaveSingleItem();
+        anomaly.DetectionDate.ShouldBe(new DateOnly(2026, 6, 14));
+        anomaly.CostDifference.ShouldBe(-50);
+    }
+
+    [Fact]
+    public void AnalyzeCost_HistoricalWindowAtLagBoundary_RespectsClockMinusOneDay()
+    {
+        var items = new List<CostDailyItem>
+        {
+            Item(new DateOnly(2026, 6, 13), 50),
+            Item(new DateOnly(2026, 6, 14), 0)
+        };
+
+        // max(Jun 14, Jun 15) - Jun 14 = 1 < 2 -> still suppressed
+        var insideLag = CreateAnalyzer(DefaultSettings(ingestionLagDays: 2), clockDate: new DateOnly(2026, 6, 16))
+            .AnalyzeCost(items);
+        insideLag.ShouldNotContain(r => r.AnomalyType == AnomalyType.RemovedCost);
+
+        // max(Jun 14, Jun 16) - Jun 14 = 2 >= 2 -> reported
+        var pastLag = CreateAnalyzer(DefaultSettings(ingestionLagDays: 2), clockDate: new DateOnly(2026, 6, 17))
+            .AnalyzeCost(items);
+        var anomaly = pastLag.Where(r => r.AnomalyType == AnomalyType.RemovedCost).ShouldHaveSingleItem();
+        anomaly.DetectionDate.ShouldBe(new DateOnly(2026, 6, 14));
+        anomaly.CostDifference.ShouldBe(-50);
+    }
+
+    [Fact]
     public void AnalyzeCost_IngestionLagZero_ReportsImmediateRemovedCost()
     {
         var items = new List<CostDailyItem>
