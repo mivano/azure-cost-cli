@@ -8,10 +8,10 @@ namespace AzureCostCli.Tests.Commands;
 
 public class CostAnalyzerTests
 {
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow, TimeZoneInfo? localTimeZone = null) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override TimeZoneInfo LocalTimeZone => localTimeZone ?? TimeZoneInfo.Utc;
     }
 
     private static readonly DateOnly Today = new(2026, 6, 15); // Monday
@@ -321,6 +321,25 @@ public class CostAnalyzerTests
         var anomaly = results.Where(r => r.AnomalyType == AnomalyType.RemovedCost).ShouldHaveSingleItem();
         anomaly.DetectionDate.ShouldBe(new DateOnly(2026, 6, 14));
         anomaly.CostDifference.ShouldBe(-50);
+    }
+
+    [Fact]
+    public void AnalyzeCost_LocalTimeZoneAheadOfUtc_UsesUtcDateForLagWindow()
+    {
+        var items = new List<CostDailyItem>
+        {
+            Item(new DateOnly(2026, 6, 13), 50),
+            Item(new DateOnly(2026, 6, 14), 0)
+        };
+        // 2026-06-16 11:30 UTC is already 2026-06-17 00:30 in UTC+13, but the UTC date (Jun 16) must be used:
+        // reference = max(Jun 14, Jun 15) -> lag of 1 day < 2 -> still suppressed.
+        var zone = TimeZoneInfo.CreateCustomTimeZone("UTC+13", TimeSpan.FromHours(13), "UTC+13", "UTC+13");
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 6, 16, 11, 30, 0, TimeSpan.Zero), zone);
+        var analyzer = new CostAnalyzer(DefaultSettings(ingestionLagDays: 2), clock);
+
+        var results = analyzer.AnalyzeCost(items);
+
+        results.ShouldNotContain(r => r.AnomalyType == AnomalyType.RemovedCost);
     }
 
     [Fact]
