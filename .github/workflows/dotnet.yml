@@ -73,7 +73,7 @@ jobs:
         fi
 
     - name: Code Coverage Report
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       uses: 5monkeys/cobertura-action@master
       with:
         path: src/coverage-report/Cobertura.xml
