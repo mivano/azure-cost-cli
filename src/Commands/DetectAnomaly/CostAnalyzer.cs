@@ -30,8 +30,11 @@ public class CostAnalyzer
     {
         if (items.Count == 0) return new List<AnomalyDetectionResult>();
 
-        var currentDate = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+        // Azure billing dates are UTC, so compare against the UTC date, not the host's local date.
+        var currentDate = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
         var latestDatasetDate = items.Max(i => i.Date);
+        // Anchor at yesterday (UTC) at the earliest: today's rows are usually not ingested yet, and for fixed
+        // historical queries the lag window must expire relative to the clock instead of the last returned date.
         var lagReferenceDate = latestDatasetDate > currentDate.AddDays(-1) ? latestDatasetDate : currentDate.AddDays(-1);
         var groupedItems = items
             .GroupBy(i => i.Name)
@@ -225,7 +228,7 @@ public class CostAnalyzer
 
     private bool IsResourceActive(IEnumerable<CostDailyItem> items)
     {
-        var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+        var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
         return items.Any(i => i.Date >= today.AddDays(-_recentActivityDays));
     }
 
