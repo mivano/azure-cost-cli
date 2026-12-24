@@ -69,6 +69,7 @@ EXAMPLES:
     azure-cost budgets -s 00000000-0000-0000-0000-000000000000
     azure-cost detectAnomalies --dimension ResourceId --recent-activity-days 4
     azure-cost costByTag --tag cost-center
+    azure-cost allocationCoverage --tag cost-center --tag env --min-coverage 85
 
 OPTIONS:
     -h, --help            Prints help information
@@ -96,6 +97,7 @@ COMMANDS:
     accumulatedCost    Show the accumulated cost details
     costByResource     Show the cost details by resource
     costByTag          Show the cost details by the provided tag key(s)
+    allocationCoverage Evaluate dollar-weighted required tag allocation coverage
     dailyCosts         Show the daily cost by a given dimension
     diff                            Show the cost difference between two timeframes 
     detectAnomalies    Detect anomalies and trends  
@@ -224,7 +226,7 @@ The last step outputs the markdown to the Job Summary. This can be used to show 
 
 Use the `--fail-if-over <amount>` flag to fail a pipeline step when costs exceed a threshold. When the total cost exceeds the specified amount, the command writes a warning to stderr and exits with code 1. Output is still written normally before the check, so piped output (e.g. to a file) is not affected.
 
-Supported commands: `accumulatedCost`, `costByResource`, `dailyCosts`.
+Supported commands: `accumulatedCost`, `allocationCoverage`, `costByResource`, `dailyCosts`.
 
 ### Example: GitHub Actions cost gate
 
@@ -306,6 +308,24 @@ azure-cost costByTag --tag cost-center --include-untagged false
 The csv, json(c) and console output will render the results, either hierarchically or flattened in the case of the csv export.
 
 If you require more formatters, let me know!
+
+### Allocation Coverage
+
+Evaluates dollar-weighted tag allocation coverage across one or more required tag keys, separating untagged resource spend from unattributed non-resource charges (rows with an empty `ResourceId` that lack inherited required tags, such as tax, rounding, support, or subscription/billing-level fees). Coverage uses gross positive billed spend as the denominator so negative credits/refunds cannot mask untagged spend, and reports `NoData` (with `null` percentages, never `100%`) when no positive billed spend is found.
+
+```bash
+azure-cost allocationCoverage --tag cost-center --tag env
+azure-cost allocationCoverage --tag cost-center --tag env --min-coverage 85 --fail-below -o json
+```
+
+| Option | Description |
+|--------|-------------|
+| `--tag` | Required tag key to evaluate (repeat for multiple keys). Matching is case-insensitive and blank/whitespace values count as untagged. |
+| `--min-coverage <percent>` | Minimum required dollar-weighted coverage percentage (`0`–`100`) across all specified tags. |
+| `--fail-below` | Exit with code `1` when coverage is below `--min-coverage` or when status is `NoData` (requires `--min-coverage`). Defaults to `false`. |
+| `--top <n>` | Show only the top N untagged resources by spend (`0` for all). Defaults to `10`. |
+
+API errors propagate as non-zero exit codes (fail closed). All output formats are supported (`Console`, `Json`, `JsonC`, `Text`, `Markdown`, `Csv`).
 
 ### Daily Costs
 

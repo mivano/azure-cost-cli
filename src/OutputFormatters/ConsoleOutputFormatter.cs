@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -1052,6 +1053,127 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             table.AddRow("Threshold", $"{result.ThresholdValue.Value:N2}");
 
         AnsiConsole.Write(table);
+
+        return Task.CompletedTask;
+    }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
+    {
+        var (statusColor, statusLabel) = result.Status switch
+        {
+            AllocationCoverageStatus.Pass => ("green", "PASS"),
+            AllocationCoverageStatus.BelowThreshold => ("red", "BELOW THRESHOLD"),
+            AllocationCoverageStatus.NoData => ("yellow", "NO DATA"),
+            _ => ("blue", "MEASURED")
+        };
+
+        var currency = result.Currency.EscapeMarkup();
+
+        var summaryTable = new Table()
+            .RoundedBorder()
+            .Expand()
+            .Title("[bold]Allocation Coverage Summary[/]")
+            .AddColumn("Metric")
+            .AddColumn(new TableColumn("Value").RightAligned());
+
+        summaryTable.AddRow("Status", $"[{statusColor} bold]{statusLabel}[/]");
+        summaryTable.AddRow("Total billed spend", Money.FormatMoney(result.TotalBilledCost, currency));
+        summaryTable.AddRow("Attributable spend", Money.FormatMoney(result.AttributableCost, currency));
+        summaryTable.AddRow("Tagged spend (all required tags)", Money.FormatMoney(result.TaggedCost, currency));
+        summaryTable.AddRow("Untagged resource spend", Money.FormatMoney(result.UntaggedCost, currency));
+        summaryTable.AddRow("Unattributed spend (no resource ID)", Money.FormatMoney(result.UnattributedCost, currency));
+        if (result.CreditRowCount > 0)
+        {
+            summaryTable.AddRow("Credits / adjustments", Money.FormatMoney(result.CreditOrAdjustmentCost, currency));
+            summaryTable.AddRow("Net cost", Money.FormatMoney(result.NetCost, currency));
+        }
+
+        summaryTable.AddRow("Total coverage", result.TotalCoveragePercent.HasValue
+            ? $"{result.TotalCoveragePercent.Value:N2}%"
+            : "N/A");
+        summaryTable.AddRow("Attributable coverage", result.AttributableCoveragePercent.HasValue
+            ? $"{result.AttributableCoveragePercent.Value:N2}%"
+            : "N/A");
+        if (result.MinCoveragePercent.HasValue)
+            summaryTable.AddRow("Minimum coverage target", $"{result.MinCoveragePercent.Value:N2}%");
+
+        summaryTable.AddRow("Message", result.Message.EscapeMarkup());
+        AnsiConsole.Write(summaryTable);
+
+        if (result.PerTagCoverage.Count > 0)
+        {
+            var tagTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Per-Tag Dollar-Weighted Coverage[/]")
+                .AddColumn("Tag Key")
+                .AddColumn(new TableColumn("Tagged").RightAligned())
+                .AddColumn(new TableColumn("Untagged").RightAligned())
+                .AddColumn(new TableColumn("Unattributed").RightAligned())
+                .AddColumn(new TableColumn("Total %").RightAligned())
+                .AddColumn(new TableColumn("Attributable %").RightAligned())
+                .AddColumn(new TableColumn("Untagged Resources").RightAligned());
+
+            foreach (var tag in result.PerTagCoverage)
+            {
+                tagTable.AddRow(
+                    tag.TagKey.EscapeMarkup(),
+                    Money.FormatMoney(tag.TaggedCost, currency),
+                    Money.FormatMoney(tag.UntaggedCost, currency),
+                    Money.FormatMoney(tag.UnattributedCost, currency),
+                    tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:N2}%" : "N/A",
+                    tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:N2}%" : "N/A",
+                    tag.UntaggedResourceCount.ToString(CultureInfo.CurrentCulture));
+            }
+
+            AnsiConsole.Write(tagTable);
+        }
+
+        if (result.TopUntaggedResources.Count > 0)
+        {
+            var untaggedTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Top Untagged Resources[/]")
+                .AddColumn("Resource")
+                .AddColumn("Resource Group")
+                .AddColumn("Missing Tags")
+                .AddColumn(new TableColumn("Untagged Spend").RightAligned());
+
+            foreach (var resource in result.TopUntaggedResources)
+            {
+                untaggedTable.AddRow(
+                    resource.ResourceName.EscapeMarkup(),
+                    resource.ResourceGroupName.EscapeMarkup(),
+                    string.Join(", ", resource.MissingTags).EscapeMarkup(),
+                    Money.FormatMoney(resource.UntaggedCost, currency));
+            }
+
+            AnsiConsole.Write(untaggedTable);
+        }
+
+        if (result.UnattributedBreakdown.Count > 0)
+        {
+            var unattributedTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Unattributed Spend Breakdown[/]")
+                .AddColumn("Charge Type")
+                .AddColumn("Publisher Type")
+                .AddColumn(new TableColumn("Rows").RightAligned())
+                .AddColumn(new TableColumn("Spend").RightAligned());
+
+            foreach (var group in result.UnattributedBreakdown)
+            {
+                unattributedTable.AddRow(
+                    group.ChargeType.EscapeMarkup(),
+                    group.PublisherType.EscapeMarkup(),
+                    group.RowCount.ToString(CultureInfo.CurrentCulture),
+                    Money.FormatMoney(group.Cost, currency));
+            }
+
+            AnsiConsole.Write(unattributedTable);
+        }
 
         return Task.CompletedTask;
     }
