@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -137,6 +138,12 @@ public class JsonOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteThreshold(ThresholdSettings settings, ThresholdResult result)
+    {
+        WriteJson(settings, result);
+        return Task.CompletedTask;
+    }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
     {
         WriteJson(settings, result);
         return Task.CompletedTask;

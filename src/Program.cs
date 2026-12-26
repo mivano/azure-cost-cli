@@ -2,6 +2,7 @@
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -78,6 +79,7 @@ app.Configure(config =>
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
+  config.AddExample(new[] { "allocationCoverage", "--tag", "cost-center", "--tag", "env", "--min-coverage", "85" });
   
   config.SetExceptionHandler((ex, resolver) =>
   {
@@ -101,6 +103,9 @@ app.Configure(config =>
 
   config.AddCommand<CostByTagCommand>("costByTag")
     .WithDescription("Show the cost details by the provided tag key(s).");
+
+  config.AddCommand<AllocationCoverageCommand>("allocationCoverage")
+    .WithDescription("Evaluate dollar-weighted required tag allocation coverage.");
   
   config.AddCommand<DetectAnomalyCommand>("detectAnomalies")
     .WithDescription("Detect anomalies and trends.");

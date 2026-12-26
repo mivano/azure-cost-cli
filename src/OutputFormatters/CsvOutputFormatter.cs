@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Reflection;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -272,6 +273,79 @@ public class CsvOutputFormatter : BaseOutputFormatter
 
         // The threshold CSV always has a header.
         Console.Write(CsvTable.Write(culture, header, [row]));
+        return Task.CompletedTask;
+    }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
+    {
+        var culture = settings.CsvCulture ?? CultureInfo.CurrentCulture;
+        string[] header =
+        [
+            "Status",
+            "TagKey",
+            "Currency",
+            "TotalBilledCost",
+            "AttributableCost",
+            "TaggedCost",
+            "UntaggedCost",
+            "UnattributedCost",
+            "CreditOrAdjustmentCost",
+            "NetCost",
+            "TotalCoveragePercent",
+            "AttributableCoveragePercent",
+            "MinCoveragePercent",
+            "UntaggedResourceCount",
+            "UnattributedRowCount",
+            "Message"
+        ];
+
+        var rows = new List<string?[]>
+        {
+            new[]
+            {
+                result.Status.ToString(),
+                "(all required tags)",
+                result.Currency,
+                result.TotalBilledCost.ToString("F2", culture),
+                result.AttributableCost.ToString("F2", culture),
+                result.TaggedCost.ToString("F2", culture),
+                result.UntaggedCost.ToString("F2", culture),
+                result.UnattributedCost.ToString("F2", culture),
+                result.CreditOrAdjustmentCost.ToString("F2", culture),
+                result.NetCost.ToString("F2", culture),
+                result.TotalCoveragePercent?.ToString("F2", culture) ?? "",
+                result.AttributableCoveragePercent?.ToString("F2", culture) ?? "",
+                result.MinCoveragePercent?.ToString("F2", culture) ?? "",
+                result.UntaggedResourceCount.ToString(culture),
+                result.UnattributedRowCount.ToString(culture),
+                result.Message
+            }
+        };
+
+        foreach (var tag in result.PerTagCoverage)
+        {
+            rows.Add(
+            [
+                result.Status.ToString(),
+                tag.TagKey,
+                result.Currency,
+                result.TotalBilledCost.ToString("F2", culture),
+                result.AttributableCost.ToString("F2", culture),
+                tag.TaggedCost.ToString("F2", culture),
+                tag.UntaggedCost.ToString("F2", culture),
+                tag.UnattributedCost.ToString("F2", culture),
+                result.CreditOrAdjustmentCost.ToString("F2", culture),
+                result.NetCost.ToString("F2", culture),
+                tag.TotalCoveragePercent?.ToString("F2", culture) ?? "",
+                tag.AttributableCoveragePercent?.ToString("F2", culture) ?? "",
+                result.MinCoveragePercent?.ToString("F2", culture) ?? "",
+                tag.UntaggedResourceCount.ToString(culture),
+                result.UnattributedRowCount.ToString(culture),
+                ""
+            ]);
+        }
+
+        Console.Write(CsvTable.Write(culture, settings.SkipHeader ? null : header, rows));
         return Task.CompletedTask;
     }
 }

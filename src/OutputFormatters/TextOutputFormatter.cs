@@ -1,5 +1,6 @@
 using System.Globalization;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -481,6 +482,67 @@ public class TextOutputFormatter : BaseOutputFormatter
             Console.WriteLine($"  Actual value: {result.ActualValue.Value:N2}");
         if (result.ThresholdValue.HasValue)
             Console.WriteLine($"  Threshold: {result.ThresholdValue.Value:N2}");
+        return Task.CompletedTask;
+    }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
+    {
+        var totalPct = result.TotalCoveragePercent.HasValue ? $"{result.TotalCoveragePercent.Value:N2}%" : "N/A";
+        var attrPct = result.AttributableCoveragePercent.HasValue ? $"{result.AttributableCoveragePercent.Value:N2}%" : "N/A";
+
+        Console.WriteLine($"Allocation Coverage: {result.Status}");
+        Console.WriteLine($"  {result.Message}");
+        Console.WriteLine($"  Total billed spend: {result.TotalBilledCost:N2} {result.Currency}");
+        Console.WriteLine($"  Attributable spend: {result.AttributableCost:N2} {result.Currency}");
+        Console.WriteLine($"  Tagged spend (all required tags): {result.TaggedCost:N2} {result.Currency}");
+        Console.WriteLine($"  Untagged resource spend: {result.UntaggedCost:N2} {result.Currency}");
+        Console.WriteLine($"  Unattributed spend (no resource ID): {result.UnattributedCost:N2} {result.Currency}");
+        if (result.CreditRowCount > 0)
+        {
+            Console.WriteLine($"  Credits / adjustments: {result.CreditOrAdjustmentCost:N2} {result.Currency}");
+            Console.WriteLine($"  Net cost: {result.NetCost:N2} {result.Currency}");
+        }
+
+        Console.WriteLine($"  Total coverage: {totalPct}");
+        Console.WriteLine($"  Attributable coverage: {attrPct}");
+        if (result.MinCoveragePercent.HasValue)
+            Console.WriteLine($"  Minimum coverage target: {result.MinCoveragePercent.Value:N2}%");
+
+        if (result.PerTagCoverage.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Per-Tag Coverage:");
+            foreach (var tag in result.PerTagCoverage)
+            {
+                var tagTotalPct = tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:N2}%" : "N/A";
+                var tagAttrPct = tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:N2}%" : "N/A";
+                Console.WriteLine(
+                    $"  {tag.TagKey}: total={tagTotalPct}, attributable={tagAttrPct}, tagged={tag.TaggedCost:N2} {result.Currency}, untagged={tag.UntaggedCost:N2} {result.Currency} ({tag.UntaggedResourceCount} resources), unattributed={tag.UnattributedCost:N2} {result.Currency}");
+            }
+        }
+
+        if (result.TopUntaggedResources.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Top Untagged Resources:");
+            foreach (var resource in result.TopUntaggedResources)
+            {
+                Console.WriteLine(
+                    $"  {resource.ResourceName} ({resource.ResourceGroupName}): {resource.UntaggedCost:N2} {result.Currency} [missing: {string.Join(", ", resource.MissingTags)}]");
+            }
+        }
+
+        if (result.UnattributedBreakdown.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Unattributed Spend Breakdown:");
+            foreach (var group in result.UnattributedBreakdown)
+            {
+                Console.WriteLine(
+                    $"  {group.ChargeType} / {group.PublisherType}: {group.Cost:N2} {result.Currency} ({group.RowCount} rows)");
+            }
+        }
+
         return Task.CompletedTask;
     }
     

@@ -1,4 +1,5 @@
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -31,6 +32,8 @@ public abstract class BaseOutputFormatter
         AccumulatedCostDetails accumulatedCostTarget);
 
     public abstract Task WriteThreshold(ThresholdSettings settings, ThresholdResult result);
+
+    public abstract Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result);
 
 }
 

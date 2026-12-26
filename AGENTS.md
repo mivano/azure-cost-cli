@@ -108,6 +108,7 @@ azure-cost accumulatedCost -o json
 | `dailyCosts` | Show daily cost grouped by a dimension |
 | `costByResource` | Show cost details per resource |
 | `costByTag` | Show cost details by tag key(s) |
+| `allocationCoverage` | Evaluate dollar-weighted required tag allocation coverage |
 | `detectAnomalies` | Detect cost anomalies and trends |
 | `diff` | Compare costs between two timeframes |
 | `budgets` | Show configured budgets |
