@@ -75,6 +75,7 @@ app.Configure(config =>
 
   config.AddExample(new[] { "accumulatedCost", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "accumulatedCost", "-o", "json" });
+  config.AddExample(new[] { "accumulatedCost", "--chart", "treemap" });
   config.AddExample(new[] { "costByResource", "-s", "00000000-0000-0000-0000-000000000000", "-o", "text" });
   config.AddExample(new[] { "dailyCosts", "--dimension", "MeterCategory" });
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
