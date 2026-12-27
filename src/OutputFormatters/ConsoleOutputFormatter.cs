@@ -494,7 +494,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
 // Keep track of the unique items and their assigned colors
         var colorMap = new Dictionary<string, Color>();
-        var colorCounter = 0;
+        var colorCounter = 1; // 0 is black, which is not visible on a dark background
 
 // List for storing unique items for the legend
         var legendData = new List<IBreakdownChartItem>();

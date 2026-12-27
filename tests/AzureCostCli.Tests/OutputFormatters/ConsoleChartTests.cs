@@ -276,6 +276,15 @@ public class ConsoleChartTests
     ];
 
     [Fact]
+    public async Task DailyCosts_Bars_AreNotBlack()
+    {
+        var output = await ConsoleCapture.Run(120, true, () => new ConsoleOutputFormatter().WriteDailyCost(new DailyCostSettings(), Daily));
+
+        output.ShouldContain("\e[38;5;1m");
+        output.ShouldNotContain("\e[38;5;0m");
+    }
+
+    [Fact]
     public void FillDays_AddsMissingDays_AndSumsDuplicates() =>
         ChartData.FillDays(Daily.Select(d => (d.Date, d.Cost)), new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 4))
             .ShouldBe([10, 0, 0, 42]);
