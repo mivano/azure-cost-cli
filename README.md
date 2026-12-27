@@ -72,6 +72,7 @@ EXAMPLES:
 
 OPTIONS:
     -h, --help            Prints help information
+    -v, --version         Prints version information
         --debug           Increase logging verbosity to show all debug logs  
     -s, --subscription    The subscription id to use. Will try to fetch the active id if not specified 
     -g, --resource-group  The resource group to scope the request to. Need to be used in combination with the subscription id 

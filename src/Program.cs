@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using AzureCostCli.Commands;
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
 using AzureCostCli.Commands.AccumulatedCost;
@@ -69,6 +70,7 @@ app.SetDefaultCommand<AccumulatedCostCommand>();
 app.Configure(config =>
 {
   config.SetApplicationName("azure-cost");
+  config.SetApplicationVersion(typeof(CommandHelpers).Assembly.GetName().Version!.ToString(3));
   config.SetInterceptor(new ConfigFileInterceptor());
 
   config.AddExample(new[] { "accumulatedCost", "-s", "00000000-0000-0000-0000-000000000000" });

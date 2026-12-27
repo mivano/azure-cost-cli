@@ -226,7 +226,7 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                 break;
             case OutputFormat.Jsonc:
                 AnsiConsole.Write(new UnwrappedRenderable(
-                    new JsonText(json)
+                    new JsonText(json) { Indentation = "  " } // Same indentation as the Json output
                         .BracesColor(Color.Red)
                         .BracketColor(Color.Green)
                         .ColonColor(Color.Blue)

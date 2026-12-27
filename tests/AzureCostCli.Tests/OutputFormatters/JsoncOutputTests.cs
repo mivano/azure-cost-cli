@@ -33,6 +33,14 @@ public class JsoncOutputTests
     }
 
     [Fact]
+    public async Task Jsonc_UsesTheSameIndentationAsJson()
+    {
+        var output = await RenderJsonc(400, ColorSystemSupport.NoColors, AnsiSupport.No, "value");
+
+        output.ReplaceLineEndings("\n").ShouldStartWith("[\n  {\n    \"Cost\": 10,");
+    }
+
+    [Fact]
     public async Task Jsonc_StillWritesColors_WhenConsoleSupportsThem()
     {
         var output = await RenderJsonc(80, ColorSystemSupport.TrueColor, AnsiSupport.Yes, "value");

@@ -231,7 +231,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Tags")
                     .AddColumn("Cost", column => column.RightAligned());
 
-                table.AddRow(new Markup("[bold]" + resource.ResourceId.Split('/').Last().EscapeMarkup() + "[/]"),
+                table.AddRow(new Markup("[bold]" + PortalLink.ToMarkup(resource, settings.CostApiAddress) + "[/]"),
                     new Markup(resource.ResourceType.EscapeMarkup()),
                     new Markup(resource.ResourceLocation.EscapeMarkup()),
                     new Markup(resource.ResourceGroupName.EscapeMarkup()),
@@ -281,7 +281,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
             foreach (var resource in resources)
             {
-                table.AddRow(new Markup("[bold]" + resource.ResourceId.Split('/').Last().EscapeMarkup() + "[/]"),
+                table.AddRow(new Markup("[bold]" + PortalLink.ToMarkup(resource, settings.CostApiAddress) + "[/]"),
                     new Markup(resource.ResourceType.EscapeMarkup()),
                     new Markup(resource.ResourceLocation.EscapeMarkup()),
                     new Markup(resource.ResourceGroupName.EscapeMarkup()),
@@ -682,7 +682,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 foreach (var costResourceItem in tagValue.Value.OrderByDescending(a => a.Cost))
                 {
                     table.AddRow(
-                        new Markup(costResourceItem.GetResourceName()),
+                        new Markup(PortalLink.ToMarkup(costResourceItem, settings.CostApiAddress)),
                         new Markup(costResourceItem.ResourceGroupName),
                         new Markup(costResourceItem.ResourceType),
                         new Markup(costResourceItem.ResourceLocation),
