@@ -19,7 +19,7 @@ internal static class ConsoleCharts
 
     // ---- diff ----
 
-    public static void WriteWaterfalls(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target)
+    public static void WriteDiff(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target)
     {
         var currency = settings.UseUSD ? "USD" : source.Costs.Concat(target.Costs).FirstOrDefault()?.Currency ?? "USD";
 
@@ -44,21 +44,101 @@ internal static class ConsoleCharts
             if (before.Count == 0 && after.Count == 0)
                 return;
 
+            var total = before.Values.Sum();
+            var change = after.Values.Sum() - total;
+            var percentage = total > 0 ? $" ({(change > 0 ? "+" : "")}{change / total:P1})" : "";
+            var summary = new Text($"Change: {FormatChange(change, currency)}{percentage}", ChartColors.Bold);
+
+            if (settings.Chart == DiffChart.Treemap)
+            {
+                WritePanel(title, [.. CreateChangeTreemap(before, after, settings.OthersCutoff, currency), summary]);
+                return;
+            }
+
             var waterfall = new Waterfall
             {
                 StartLabel = "Source",
                 EndLabel = "Target",
-                StartValue = before.Values.Sum(),
+                StartValue = total,
                 MaxSteps = settings.OthersCutoff,
                 ValueFormatter = value => Format(value, currency)
             };
             waterfall.Steps.AddRange(before.Keys.Union(after.Keys).Select(name =>
                 new WaterfallStep(name, after.GetValueOrDefault(name) - before.GetValueOrDefault(name))));
 
-            var change = waterfall.EndValue - waterfall.StartValue;
-            var percentage = waterfall.StartValue > 0 ? $" ({(change > 0 ? "+" : "")}{change / waterfall.StartValue:P1})" : "";
-            WritePanel(title, waterfall,
-                new Text($"Change: {(change > 0 ? "+" : "")}{Format(change, currency)}{percentage}", ChartColors.Bold));
+            WritePanel(title, waterfall, summary);
+        }
+    }
+
+    /// <summary>A treemap of the costs in the target period, colored by the change, and notes about costs without a box.</summary>
+    private static List<IRenderable> CreateChangeTreemap(Dictionary<string, double> before, Dictionary<string, double> after,
+        int maxItems, string currency)
+    {
+        // Smaller amounts are shown as zero, so treat them as no costs.
+        const double minimum = 0.005;
+        const int maxRemoved = 3;
+
+        var items = before.Keys.Union(after.Keys).Select(name => (
+            Name: string.IsNullOrWhiteSpace(name) ? "(none)" : name,
+            Before: before.GetValueOrDefault(name),
+            After: after.GetValueOrDefault(name))).ToList();
+        var result = new List<IRenderable>();
+
+        var sources = new Dictionary<TreemapItem, double>(ReferenceEqualityComparer.Instance);
+        foreach (var item in items.Where(i => i.After >= minimum))
+        {
+            var (color, detail) = Describe(item.Before, item.After);
+            sources.Add(new TreemapItem(item.Name, item.After, color, Detail: detail), item.Before);
+        }
+
+        if (sources.Count > 0)
+        {
+            var treemap = new Treemap
+            {
+                // One box says nothing about proportions, so keep it small.
+                Height = sources.Count == 1 ? 5 : 16,
+                MaxItems = maxItems,
+                // The size shows the share. A second percentage would be confusing.
+                ShowPercentage = false,
+                DescribeOthers = others => Describe(others.Sum(i => sources[i]), others.Sum(i => i.Value)),
+                ValueFormatter = value => Format(value, currency)
+            };
+            treemap.Items.AddRange(sources.Keys);
+            result.Add(treemap);
+
+            // The border and padding of the panel take 4 cells.
+            result.Add(ChangeScale.GetLegend(AnsiConsole.Profile.Width - 4, AnsiConsole.Profile.Capabilities));
+        }
+        else
+        {
+            result.Add(new Text("There are no costs in the target period to draw.", ChartColors.Dim));
+        }
+
+        var removed = items.Where(i => i.Before >= minimum && Math.Abs(i.After) < minimum).OrderByDescending(i => i.Before).ToList();
+        if (removed.Count > 0)
+        {
+            var names = removed.Take(maxRemoved).Select(i => $"{ChartText.Clean(i.Name)} ({FormatChange(-i.Before, currency)})").ToList();
+            if (removed.Count > maxRemoved)
+                names.Add($"{removed.Count - maxRemoved} more ({FormatChange(-removed.Skip(maxRemoved).Sum(i => i.Before), currency)})");
+            result.Add(new Text($"No longer in the target: {string.Join(", ", names)}"));
+        }
+
+        var credits = items.Where(i => i.After <= -minimum || (i.After < minimum && i.Before <= -minimum)).ToList();
+        if (credits.Count > 0)
+            result.Add(new Text($"Credits and refunds, not in the chart: {Format(credits.Sum(i => i.After), currency)} " +
+                                $"(source: {Format(credits.Sum(i => i.Before), currency)})", ChartColors.Dim));
+        return result;
+
+        (Color Color, string? Detail) Describe(double from, double to)
+        {
+            // There is no percentage when there were no costs, or only credits.
+            if (from < minimum)
+                return (ChangeScale.GetColor(1), from > -minimum ? "new" : FormatChange(to - from, currency));
+
+            // Round first, so the color always matches the text.
+            var change = Math.Round(to / from - 1, 3);
+            var text = change >= 10 ? ">+999%" : change.ToString("+0.0%;-0.0%;0.0%", CultureInfo.CurrentCulture);
+            return (ChangeScale.GetColor(change), text);
         }
     }
 
@@ -373,6 +453,8 @@ internal static class ConsoleCharts
 
     private static string Format(double value, string currency) =>
         $"{value.ToString("N2", CultureInfo.CurrentCulture)} {currency}".TrimEnd();
+
+    private static string FormatChange(double value, string currency) => (value > 0 ? "+" : "") + Format(value, currency);
 
     private static void WritePanel(string title, params IRenderable[] content) =>
         AnsiConsole.Write(new Panel(new Rows(content)).Header(title.EscapeMarkup()).Expand().Border(BoxBorder.Rounded));

@@ -953,9 +953,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
             AccumulatedCostDetails accumulatedCostTarget)
         {
-            if (settings.Chart == DiffChart.Waterfall)
+            if (settings.Chart != DiffChart.Table)
             {
-                ConsoleCharts.WriteWaterfalls(settings, accumulatedCostSource, accumulatedCostTarget);
+                ConsoleCharts.WriteDiff(settings, accumulatedCostSource, accumulatedCostTarget);
                 return Task.CompletedTask;
             }
 
