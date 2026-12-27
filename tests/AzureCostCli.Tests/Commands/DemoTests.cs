@@ -28,7 +28,7 @@ public class DemoTests
         foreach (var output in Enum.GetNames<OutputFormat>())
             data.Add([.. command.Split(' '), "-o", output]);
         foreach (var chart in new[] { "accumulatedCost Treemap", "accumulatedCost Cumulative", "dailyCosts Calendar", "dailyCosts Heatmap",
-                     "dailyCosts Sparkline", "costByResource Treemap", "costByResource Pareto", "budgets Gauge", "detectAnomalies Sparkline", "diff Waterfall" })
+                     "dailyCosts Sparkline", "costByResource Treemap", "costByResource Pareto", "budgets Gauge", "detectAnomalies Sparkline", "diff Waterfall", "diff Treemap" })
             data.Add([chart.Split(' ')[0], "--chart", chart.Split(' ')[1]]);
         return data;
     }

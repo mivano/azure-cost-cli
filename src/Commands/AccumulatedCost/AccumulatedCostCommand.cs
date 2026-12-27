@@ -121,9 +121,9 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                     settings.GetFromDate(), settings.GetToDate(), status => ctx.Status = status);
 
                 IReadOnlyList<BudgetItem>? budgets = null;
-                // The JSON output has them too, so it can be used for every chart later, see --input.
-                if (settings.Output is OutputFormat.Json or OutputFormat.Jsonc ||
-                    settings is { Output: OutputFormat.Console, Chart: CostChart.Cumulative })
+                // Only this chart needs them. The JSON output includes them as well, to draw the chart later with --input.
+                if (settings.Chart == CostChart.Cumulative &&
+                    settings.Output is (OutputFormat.Console or OutputFormat.Json or OutputFormat.Jsonc))
                 {
                     ctx.Status = "Fetching budgets...";
                     try

@@ -1,4 +1,5 @@
 using AzureCostCli.CostApi;
+using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -165,6 +166,14 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                     accumulatedCostSource = await ReadAccumulatedCost(settings.CompareFrom);
                     accumulatedCostTarget = await ReadAccumulatedCost(settings.CompareTo);
                 });
+        }
+
+        if (!settings.UseUSD)
+        {
+            var currencies = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs)
+                .Select(c => c.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (currencies.Count > 1)
+                WaitNotifier.Write($"Warning: the costs are in different currencies ({string.Join(", ", currencies)}), so the differences are not correct. Use --useUSD to compare them in USD.");
         }
 
         // Write the output

@@ -64,7 +64,9 @@ public class InputTests
         string[] scope = ["-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-03"];
 
         var expected = await CommandRunner.Run(CreateRetriever(), [command, .. scope, .. options]);
-        var json = await CommandRunner.Run(CreateRetriever(), [command, .. scope, "-o", "json"]);
+        // The file only has the budgets when that chart is given.
+        string[] chart = options.Contains("cumulative") ? options : [];
+        var json = await CommandRunner.Run(CreateRetriever(), [command, .. scope, .. chart, "-o", "json"]);
         var actual = await CommandRunner.Run(NoAzure, [command, "--input", "-", .. options], json.Output);
 
         expected.Output.ShouldNotBeEmpty();
@@ -87,13 +89,52 @@ public class InputTests
     public async Task CumulativeChart_IgnoresBudgetsWithAFilter()
     {
         var json = await CommandRunner.Run(CreateRetriever(),
-            ["accumulatedCost", "-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-30", "-o", "json"]);
+            ["accumulatedCost", "-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-30", "--chart", "cumulative", "-o", "json"]);
 
         var actual = await CommandRunner.Run(NoAzure, ["accumulatedCost", "--input", "-", "--chart", "cumulative"], json.Output);
 
         actual.Output.ShouldContain("all-costs");
         actual.Output.ShouldNotContain("only-rg-a");
         json.Output.ShouldNotContain("someone@example.com");
+    }
+
+    [Fact]
+    public async Task Json_DoesNotFetchBudgets_WithoutTheCumulativeChart()
+    {
+        var json = await CommandRunner.Run(CreateRetriever(), ["accumulatedCost", "-s", Subscription, "-o", "json"]);
+
+        JsonNode.Parse(json.Output)!["budgets"].ShouldBeNull();
+        var actual = await CommandRunner.Run(NoAzure, ["accumulatedCost", "--input", "-", "--chart", "cumulative"], json.Output);
+        actual.Output.ShouldContain("The input has no budgets.");
+    }
+
+    [Theory]
+    [InlineData("USD", true)]
+    [InlineData("USD", false, "--useUSD")]
+    [InlineData("USD", false, "--quiet")]
+    [InlineData("EUR", false)]
+    public async Task Diff_WarnsAboutDifferentCurrencies(string targetCurrency, bool warns, params string[] options)
+    {
+        var json = (await CommandRunner.Run(CreateRetriever(), ["accumulatedCost", "-s", Subscription, "-o", "json"])).Output;
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = Path.Combine(folder.FullName, "source.json");
+            var target = Path.Combine(folder.FullName, "target.json");
+            await File.WriteAllTextAsync(source, json);
+            await File.WriteAllTextAsync(target, json.Replace("\"EUR\"", $"\"{targetCurrency}\""));
+
+            var result = await CommandRunner.Run(NoAzure,
+                ["diff", "--compare-from", source, "--compare-to", target, "-o", "json", .. options]);
+
+            result.ExitCode.ShouldBe(0);
+            result.Error.Contains("different currencies (EUR, USD)").ShouldBe(warns);
+            result.Output.ShouldNotContain("Warning");
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     [Theory]

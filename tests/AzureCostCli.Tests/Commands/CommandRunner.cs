@@ -50,6 +50,8 @@ internal static class CommandRunner
         Console.SetOut(output);
         Console.SetError(error);
         Console.SetIn(new StringReader(standardInput ?? ""));
+        // Normally set by ConfigFileInterceptor.
+        WaitNotifier.Quiet = args.Contains("--quiet");
         try
         {
             var exitCode = 0;
@@ -65,6 +67,7 @@ internal static class CommandRunner
             Console.SetOut(originalOut);
             Console.SetError(originalError);
             Console.SetIn(originalIn);
+            WaitNotifier.Quiet = false;
         }
     }
 }
