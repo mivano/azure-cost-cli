@@ -7,12 +7,12 @@ namespace AzureCostCli.Tests.Commands;
 
 public class CostByTagTests
 {
-    private static CostResourceItem CreateResource(double cost, Dictionary<string, string>? tags = null)
+    private static CostResourceItem CreateResource(double cost, Dictionary<string, string>? tags = null, string name = "vm1")
     {
         return new CostResourceItem(
             Cost: cost,
             CostUSD: cost,
-            ResourceId: "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Compute/virtualMachines/vm1",
+            ResourceId: $"/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Compute/virtualMachines/{name}",
             ResourceType: "Microsoft.Compute/virtualMachines",
             ResourceLocation: "eastus",
             ChargeType: "Usage",
@@ -113,8 +113,8 @@ public class CostByTagTests
             CreateResource(10, new Dictionary<string, string> { { "environment", "prod" } }),
             CreateResource(20, new Dictionary<string, string> { { "environment", "dev" } }),
             CreateResource(30, new Dictionary<string, string> { { "owner", "bob" } }),
-            CreateResource(40, new Dictionary<string, string>()),
-            CreateResource(50, null),
+            CreateResource(40, new Dictionary<string, string>(), "vm2"),
+            CreateResource(50, null, "vm3"),
         };
 
         var result = CostByTagCommand.GetResourcesByTag(resources, includeUntagged: true, "environment");
