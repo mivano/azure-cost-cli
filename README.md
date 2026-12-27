@@ -304,6 +304,8 @@ By default, resources without the specified tag(s) are included in an `(untagged
 azure-cost costByTag --tag cost-center --include-untagged false
 ```
 
+If the tags of a resource changed during the period, its cost is split over the tag values it had, so the resource can be listed under more than one value.
+
 The csv, json(c) and console output will render the results, either hierarchically or flattened in the case of the csv export.
 
 If you require more formatters, let me know!
