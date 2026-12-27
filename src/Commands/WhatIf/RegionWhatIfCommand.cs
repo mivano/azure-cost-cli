@@ -22,6 +22,9 @@ public class RegionWhatIfCommand : AsyncCommand<WhatIfSettings>
 
     public override ValidationResult Validate(CommandContext context, WhatIfSettings settings)
     {
+        var offlineResult = OfflineData.ValidateNotUsed(context);
+        if (!offlineResult.Successful) return offlineResult;
+
         return CommandHelpers.ValidateAndResolveSubscription(
             settings.Subscription, settings.GetScope.IsSubscriptionBased,
             id => settings.Subscription = id);

@@ -48,6 +48,19 @@ public class DemoTests
             Should.NotThrow(() => JsonDocument.Parse(result.Output));
     }
 
+    [Theory]
+    [InlineData("region", "--demo")]
+    [InlineData("devtest", "--demo")]
+    [InlineData("region", "--input", "costs.json")]
+    [InlineData("devtest", "--input=costs.json")]
+    public async Task WhatIf_RefusesOfflineData_InsteadOfCallingAzure(string command, params string[] options)
+    {
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
+            CommandRunner.Run(NoAzure, ["what-if", command, "-s", DemoCostRetriever.SubscriptionId.ToString(), .. options]));
+
+        exception.Message.ShouldContain("what-if commands do not support --");
+    }
+
     [Fact]
     public async Task Quiet_HidesTheNotice() =>
         (await CommandRunner.Run(NoAzure, ["--demo", "--quiet"])).Error.ShouldBeEmpty();

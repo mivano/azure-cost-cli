@@ -41,7 +41,7 @@ azure-cost dailyCosts --demo --dimension ServiceName
 azure-cost diff --demo --chart treemap
 ```
 
-`--demo` works with all commands that show the costs of a subscription. `regions` does not support it. **Do not use it with `what-if`**: that command ignores the option, and uses your Azure login. A notice on stderr tells that the data is invented; `--quiet` hides it. The data depends on the current date.
+`--demo` works with all commands that show the costs of a subscription. `regions` and `what-if` do not support it. A notice on stderr tells that the data is invented; `--quiet` hides it. The data depends on the current date.
 
 ### With your own costs
 
@@ -404,6 +404,8 @@ azure-cost threshold service-spike --percentage 50
 | `--percentage` | The highest increase in percent, such as `20`. Not for `weekly-average`. |
 | `--fixed-amount` | The highest increase as an amount. For `weekly-average`, the highest average per day. |
 | `--fail-on-threshold` | Exit with code 1 when the threshold is exceeded. Without it, the exit code is 0. |
+
+`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on.
 
 Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold.
 

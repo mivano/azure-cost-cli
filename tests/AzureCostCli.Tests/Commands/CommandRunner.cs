@@ -8,10 +8,12 @@ using AzureCostCli.Commands.DailyCost;
 using AzureCostCli.Commands.DetectAnomaly;
 using AzureCostCli.Commands.Diff;
 using AzureCostCli.Commands.Threshold;
+using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
 using AzureCostCli.Infrastructure;
 using AzureCostCli.Tests.OutputFormatters;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Tests.Commands;
@@ -24,6 +26,7 @@ internal static class CommandRunner
     {
         var services = new ServiceCollection();
         services.AddSingleton(retriever);
+        services.AddSingleton(new Mock<IPriceRetriever>(MockBehavior.Strict).Object);
         var app = new CommandApp<AccumulatedCostCommand>(new TypeRegistrar(services));
         app.Configure(config =>
         {
@@ -35,6 +38,11 @@ internal static class CommandRunner
             config.AddCommand<DetectAnomalyCommand>("detectAnomalies");
             config.AddCommand<DiffCommand>("diff");
             config.AddCommand<BudgetsCommand>("budgets");
+            config.AddBranch("what-if", whatIf =>
+            {
+                whatIf.AddCommand<RegionWhatIfCommand>("region");
+                whatIf.AddCommand<DevTestWhatIfCommand>("devtest");
+            });
             config.AddBranch("threshold", threshold =>
             {
                 threshold.AddCommand<DailyChangeThresholdCommand>("daily-change");
