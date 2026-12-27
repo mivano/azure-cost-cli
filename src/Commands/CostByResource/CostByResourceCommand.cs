@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.CostByResource;
 
 public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public CostByResourceCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
 
     public override ValidationResult Validate(CommandContext context, CostByResourceSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         var timeframeResult = CommandHelpers.ValidateTimeframe(settings);

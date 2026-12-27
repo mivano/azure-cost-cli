@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.DetectAnomaly;
 
 public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public DetectAnomalyCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
 
     public override ValidationResult Validate(CommandContext context, DetectAnomalySettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         return CommandHelpers.ValidateTimeframe(settings);

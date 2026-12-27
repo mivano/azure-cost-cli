@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.AccumulatedCost;
 
 public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public AccumulatedCostCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 
     public override ValidationResult Validate(CommandContext context, AccumulatedCostSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         return CommandHelpers.ValidateTimeframe(settings);
@@ -96,7 +94,8 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                         break;
                 }
 
-                if (forecastStartDate != default)
+                // An input file has the forecast that belongs to its costs, also when that period is in the past by now.
+                if (forecastStartDate != default || settings.Input != null)
                 {
                     DateOnly forecastEndDate = new DateOnly(toDate.Year, toDate.Month,
                         DateTime.DaysInMonth(toDate.Year, toDate.Month));
@@ -136,7 +135,9 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                     settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
 
                 IReadOnlyList<BudgetItem>? budgets = null;
-                if (settings is { Output: OutputFormat.Console, Chart: CostChart.Cumulative })
+                // The JSON output has them too, so it can be used for every chart later, see --input.
+                if (settings.Output is OutputFormat.Json or OutputFormat.Jsonc ||
+                    settings is { Output: OutputFormat.Console, Chart: CostChart.Cumulative })
                 {
                     ctx.Status = "Fetching budgets...";
                     try

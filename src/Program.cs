@@ -81,6 +81,7 @@ app.Configure(config =>
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
+  config.AddExample(new[] { "accumulatedCost", "--input", "costs.json", "--chart", "treemap" });
   
   config.SetExceptionHandler((ex, resolver) =>
   {
@@ -141,4 +142,4 @@ app.Configure(config =>
 });
 
 // Run the application
-return await app.RunAsync(args);
+return await app.RunAsync(OfflineData.PrepareArguments(args));

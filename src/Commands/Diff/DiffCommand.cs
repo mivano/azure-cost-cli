@@ -1,4 +1,3 @@
-using System.Text.Json;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
 using Spectre.Console;
@@ -10,7 +9,7 @@ namespace AzureCostCli.Commands.Diff;
 
 public class DiffCommand : AsyncCommand<DiffSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public DiffCommand(ICostRetriever costRetriever)
@@ -20,6 +19,9 @@ public class DiffCommand : AsyncCommand<DiffSettings>
 
     public override ValidationResult Validate(CommandContext context, DiffSettings settings)
     {
+        if (settings.Input != null)
+            return OfflineData.ValidateSource(context, settings, ref _costRetriever);
+
         // Automatically set timeframe to Custom if both from and to dates are provided
         settings.ApplyAutoTimeframe();
         
@@ -204,63 +206,11 @@ public class DiffCommand : AsyncCommand<DiffSettings>
     {
         try
         {
-            var options = new JsonSerializerOptions { WriteIndented = true, PropertyNameCaseInsensitive = true };
-            var content = await File.ReadAllTextAsync(file);
-            using var doc = JsonDocument.Parse(content);
-            var root = doc.RootElement;
-
-            var cost = root.GetProperty("cost").Deserialize<List<CostDetail>>(options);
-            var forecastedCosts = root.GetProperty("forecastedCosts").Deserialize<List<CostDetail>>(options);
-            
-            // Use JsonElement to directly access the correct property names in each object
-            var byServiceNames = root.GetProperty("byServiceNames").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("ServiceName").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-
-            var byLocationCosts = root.GetProperty("ByLocation").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("Location").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-
-            var byResourceGroupCosts = root.GetProperty("ByResourceGroup").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("ResourceGroup").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-           
-            return new AccumulatedCostDetails(null, null,
-                Costs: cost.Select(a => new CostItem(a.Date, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ForecastedCosts: forecastedCosts.Select(a => new CostItem(a.Date, a.Cost, a.CostUsd, a.Currency))
-                    .ToList(),
-                ByServiceNameCosts: byServiceNames
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ByLocationCosts: byLocationCosts
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ByResourceGroupCosts: byResourceGroupCosts
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                null);
+            return JsonCostRetriever.Parse(await File.ReadAllTextAsync(file), JsonCostRetriever.AccumulatedCost).Accumulated;
         }
         catch (Exception e)
         {
             throw new Exception($"Error reading the accumulated cost file: {file}", e);
         }
     }
-}
-
-internal class CostDetail
-{
-    public DateOnly Date { get; set; }
-    public string ItemName { get; set; }
-    public double Cost { get; set; }
-    public double CostUsd { get; set; }
-    public string Currency { get; set; }
 }
