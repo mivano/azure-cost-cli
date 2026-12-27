@@ -28,6 +28,15 @@ public interface ICostRetriever
         string[] filter, MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to);
 
+    /// <summary>
+    /// Retrieves the costs per service, location and resource group with a single query, as Azure limits the number of requests.
+    /// Returns <c>null</c> when that is not possible; use <see cref="CostRetrieverExtensions.RetrieveBreakdown"/> to
+    /// fall back to a query for each of them.
+    /// </summary>
+    Task<CostBreakdown?> TryRetrieveCostBreakdown(bool includeDebugOutput, Scope scope,
+        string[] filter, MetricType metric,
+        TimeframeType timeFrame, DateOnly from, DateOnly to) => Task.FromResult<CostBreakdown?>(null);
+
     Task<IEnumerable<CostItem>> RetrieveForecastedCosts(bool includeDebugOutput, Scope scope, 
         string[] filter,MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to);

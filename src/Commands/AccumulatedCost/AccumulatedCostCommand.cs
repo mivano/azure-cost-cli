@@ -118,22 +118,8 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                         settings.GetScope, settings.Filter, settings.Metric, settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
                 }
 
-                ctx.Status = "Fetching cost data by service name...";
-                var byServiceNameCosts = await _costRetriever.RetrieveCostByServiceName(settings.Debug,
-                    settings.GetScope, settings.Filter, settings.Metric, settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
-
-                ctx.Status = "Fetching cost data by location...";
-                var byLocationCosts = await _costRetriever.RetrieveCostByLocation(settings.Debug, settings.GetScope,
-                    settings.Filter,
-                    settings.Metric,
-                    settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
-
-                ctx.Status = "Fetching cost data by resource group...";
-                var byResourceGroupCosts = await _costRetriever.RetrieveCostByResourceGroup(settings.Debug,
-                    settings.GetScope,
-                    settings.Filter,
-                    settings.Metric,
-                    settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
+                var breakdown = await _costRetriever.RetrieveBreakdown(settings, settings.Timeframe,
+                    settings.GetFromDate(), settings.GetToDate(), status => ctx.Status = status);
 
                 IReadOnlyList<BudgetItem>? budgets = null;
                 if (settings is { Output: OutputFormat.Console, Chart: CostChart.Cumulative })
@@ -151,8 +137,8 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                     }
                 }
 
-                accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, byServiceNameCosts,
-                    byLocationCosts, byResourceGroupCosts, bySubscriptionCosts) { Budgets = budgets };
+                accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
+                    breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts) { Budgets = budgets };
 
             });
 

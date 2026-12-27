@@ -92,7 +92,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public string PriceApiAddress { get; set; } = "https://prices.azure.com/";
     
     [CommandOption("--httpTimeout <TIMEOUT>")]
-    [Description("Allows overriding the default HTTP timeout in seconds. Defaults to 100 seconds.")]
+    [Description("The time limit in seconds for one attempt of a request. Waiting because Azure limits the number of requests does not count. Defaults to 100 seconds.")]
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]

@@ -26,10 +26,10 @@ src/
 │   ├── AzureCostApiRetriever.cs    # Calls Azure Cost Management REST API
 │   ├── AzurePriceRetriever.cs      # Calls Azure Retail Prices API
 │   ├── AzureRegionsRetriever.cs    # Calls Azure Regions API
-│   └── PollyPolicyExtensions.cs    # Retry/resilience policies (Polly)
+│   └── AzureApiException.cs        # Error response of an Azure API (status, code, message)
 ├── OutputFormatters/           # Output rendering (Console, JSON, Text, Markdown, CSV)
 │   └── OutputFormatterFactory.cs   # Factory for formatter dictionary (used by all commands)
-└── Infrastructure/             # DI registrar/resolver, extensions, type converters
+└── Infrastructure/             # DI registrar/resolver, retry policy (PollyExtensions), waiting and error messages, type converters
 ```
 
 Each command inherits from `AsyncCommand<TSettings>` (Spectre.Console.Cli) and follows a consistent pattern:
@@ -152,4 +152,6 @@ GitHub Actions workflows in `.github/workflows/`:
 - Formatter dictionaries are created via `OutputFormatterFactory.Create()`
 - API calls go through the `CostApi/` layer interfaces, never directly from commands
 - Output rendering is delegated to `OutputFormatters/` classes
-- HTTP resilience uses Polly retry-after policies for Azure API rate limiting
+- HTTP resilience uses one Polly policy for all clients: `AddRetryAfterPolicy()` in `PollyExtensions`
+- Azure limits the number of Cost Management requests, so prefer one query over several (see `TryRetrieveCostBreakdown`)
+- Never write progress or errors to stdout, as people pipe it; use the status spinner, `WaitNotifier` or stderr

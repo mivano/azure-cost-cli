@@ -184,20 +184,11 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
         }
 
-        ctx.Status = "Fetching cost data by service name...";
-        var byServiceNameCosts = await _costRetriever.RetrieveCostByServiceName(settings.Debug,
-            settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
+        var breakdown = await _costRetriever.RetrieveBreakdown(settings, TimeframeType.Custom, fromDate, toDate,
+            status => ctx.Status = status);
 
-        ctx.Status = "Fetching cost data by location...";
-        var byLocationCosts = await _costRetriever.RetrieveCostByLocation(settings.Debug, settings.GetScope,
-            settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
-
-        ctx.Status = "Fetching cost data by resource group...";
-        var byResourceGroupCosts = await _costRetriever.RetrieveCostByResourceGroup(settings.Debug,
-            settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
-
-        return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, byServiceNameCosts,
-            byLocationCosts, byResourceGroupCosts, bySubscriptionCosts);
+        return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
+            breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts);
     }
 
     private async Task<AccumulatedCostDetails> ReadAccumulatedCost(string file)
