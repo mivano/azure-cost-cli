@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.CostByTag;
 
 public class CostByTagCommand : AsyncCommand<CostByTagSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public CostByTagCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
 
     public override ValidationResult Validate(CommandContext context, CostByTagSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         return CommandHelpers.ValidateTimeframe(settings);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
@@ -736,8 +737,10 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
 
-        var tree = new Tree("[green bold]Cost by Tag[/] for [bold]" + settings.Subscription + "[/] between [bold]" +
-                            settings.GetFromDate() + "[/] and [bold]" + settings.GetToDate() + "[/]");
+        // The dates only apply to a custom timeframe.
+        var tree = new Tree("[green bold]Cost by Tag[/]" +
+                            (settings.Subscription != null ? $" for [bold]{settings.Subscription}[/]" : "") +
+                            (settings.Timeframe == TimeframeType.Custom ? $" between [bold]{settings.GetFromDate()}[/] and [bold]{settings.GetToDate()}[/]" : ""));
         AnsiConsole.WriteLine();
 
 

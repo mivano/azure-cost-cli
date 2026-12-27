@@ -189,7 +189,7 @@ internal static class ConsoleCharts
         note = null;
         if (details.Budgets == null)
         {
-            note = "The budgets could not be retrieved.";
+            note = settings.Input != null ? "The input has no budgets." : "The budgets could not be retrieved.";
             return [];
         }
 

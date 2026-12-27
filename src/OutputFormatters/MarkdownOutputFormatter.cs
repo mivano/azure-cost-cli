@@ -340,8 +340,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -391,8 +390,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -429,8 +427,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -674,4 +671,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         Console.WriteLine();
         return Task.CompletedTask;
     }
+
+    // The subscription is unknown for other scopes, and for input files that do not mention it.
+    private static string GetFooter(Guid? subscription) =>
+        $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}{(subscription == null ? "" : $" for subscription with id `{subscription}`")}</sup>";
 }
