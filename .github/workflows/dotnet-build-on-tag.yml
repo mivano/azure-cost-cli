@@ -64,11 +64,21 @@ jobs:
       run: |
         dotnet nuget push nupkgs/*.nupkg --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
+    # The release action replaces the text of an existing release by the generated notes.
+    # Only generate them when nobody wrote notes in a (draft) release for this tag.
+    - name: Check for existing release notes
+      id: notes
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        BODY=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body || true)
+        if [ -n "$BODY" ]; then echo "generate=false" >> "$GITHUB_OUTPUT"; else echo "generate=true" >> "$GITHUB_OUTPUT"; fi
+
     - name: Create GitHub Release
       id: create_release
       uses: softprops/action-gh-release@v3
       with:
         files: src/nupkgs/*.nupkg
-        generate_release_notes: true
+        generate_release_notes: ${{ steps.notes.outputs.generate }}
 
 
