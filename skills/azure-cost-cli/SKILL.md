@@ -14,8 +14,6 @@ description: Reads Azure costs with the azure-cost command line tool (Azure Cost
 2. The tool uses the login of the Azure CLI. Check it with `az account show`. **Never run `az login`, `az logout` or `az account set` without asking the user.** Use `-s <subscription-id>` to choose a subscription, and tell the user which one you used.
 3. To try a command without Azure, add `--demo`. That data is invented: never present it as real costs. `what-if` and `regions` do not support it.
 
-Check the spelling of options, as unknown options are ignored without an error.
-
 ## Get the data once
 
 Azure limits the number of requests, so a call can wait for minutes. Save JSON to a file and use it again:
@@ -46,14 +44,14 @@ azure-cost accumulatedCost --input costs.json -o json --quiet --query "byService
 
 Useful dimensions: `ResourceGroupName` (default), `ServiceName`, `ResourceId`, `MeterCategory`, `ResourceLocation`.
 
-Period: give both `--from 2026-12-01 --to 2026-12-25`. **With only one of them, the date is ignored.** Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today.
+Period: `--from 2026-12-01 --to 2026-12-25`. Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today.
 
 Filter: `--filter "ResourceGroupName=rg-a;rg-b" --filter "owner=team"`. A name that is not a known property is a tag.
 
-For `diff`, use `-o text` or `-o csv`. The JSON output leaves out new and removed items:
+For `diff`, `-o csv` has the costs in both periods and the change. `-o json` only has the change:
 
 ```bash
-azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-01 --to 2026-11-30 -o text --quiet
+azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-01 --to 2026-11-30 -o csv --csv-culture en-US --quiet
 ```
 
 ## JSON output
@@ -82,7 +80,7 @@ azure-cost accumulatedCost --input costs.json -o text --quiet --fail-if-over 500
 azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-12-25 --fail-on-threshold -o json --quiet
 ```
 
-0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` returns 0 also when the limit is exceeded. `--fail-if-over` only works for `accumulatedCost`, `costByResource` and `dailyCosts`.
+0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` returns 0 also when the limit is exceeded. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag` and `dailyCosts`.
 
 ## Errors
 

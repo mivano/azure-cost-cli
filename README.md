@@ -90,13 +90,13 @@ The first command lists all commands. The second lists the options of one comman
 
 The default is the billing month until today. Use `-t` for another period: `BillingMonthToDate`, `MonthToDate`, `WeekToDate`, `TheLastMonth`, `TheLastBillingMonth` or `Custom`. These are the periods of the [query API](https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage?tabs=HTTP#timeframetype).
 
-For your own period, use **both** `--from` and `--to`, with dates like `2026-12-01`:
+For your own period, use `--from` and `--to`, with dates like `2026-12-01`:
 
 ```bash
 azure-cost accumulatedCost --from 2026-12-01 --to 2026-12-25
 ```
 
-> With only one of the two dates, the tool ignores that date and uses the default period, unless you add `-t Custom`.
+With only `--from`, the period ends today. With only `--to`, it starts on the first day of the previous month.
 
 ### Filter
 
@@ -130,7 +130,7 @@ azure-cost -o json --query "ByResourceGroup[*].[ResourceGroup, Cost]"
 [["rg-webshop-prod",1400.7289],["rg-platform-prod",839.3138],["rg-data-prod",808.7421],["rg-monitoring",401.6223],["rg-webshop-test",264.072],["rg-legacy-reports",152.4596],["rg-ai-poc",119.72]]
 ```
 
-The tool uses [JmesPath.Net](https://github.com/jdevillard/JmesPath.Net). If an expression does not work there, please report it in that project. `diff` ignores `--query`.
+The tool uses [JmesPath.Net](https://github.com/jdevillard/JmesPath.Net). If an expression does not work there, please report it in that project.
 
 ## Authentication
 
@@ -171,7 +171,7 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. "Last 7 days" is today and the 7 days before, and "Last 30 days" is today and the 30 days before.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 
@@ -354,7 +354,7 @@ azure-cost diff --compare-from old.json --compare-to new.json
 
 The tool warns on stderr when the two periods have different currencies.
 
-> `diff -o json` only contains items that are in both periods. Use another format to see new and removed items too.
+> In `diff -o json`, the amounts are changes: positive when the costs went up. New and removed items are included. `cost` only has days that are in both periods, so it is usually empty.
 
 ### Regions
 
@@ -468,7 +468,7 @@ Shortened to one item per list:
   "totals": {
     "todaysCost": 137.5762,
     "yesterdayCost": 134.4822,
-    "lastSevenDaysCost": 1240.0309,
+    "lastSevenDaysCost": 1110.3972,
     "lastThirtyDaysCost": 3986.6586999999995,
     "totalCostInTimeframe": 3986.6586999999995
   },
@@ -531,7 +531,7 @@ Part of the output:
 |---|---:|
 |Today|137.58 EUR|
 |Yesterday|134.48 EUR|
-|Last 7 days|1,240.03 EUR|
+|Last 7 days|1,110.40 EUR|
 |Last 30 days|3,986.66 EUR|
 |Total cost in timeframe|3,986.66 EUR|
 ```
@@ -598,7 +598,7 @@ You notice this in:
 - `threshold weekly-average`, as the average includes today.
 - `detectAnomalies`. It waits two days before it reports removed costs (`--ingestion-lag-days`). Use a higher number if you still get false reports.
 
-For numbers that you can compare, end the period at least two days ago. Give both dates:
+For numbers that you can compare, end the period at least two days ago:
 
 ```bash
 azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
@@ -606,7 +606,7 @@ azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
 
 ## CI/CD Cost Gates
 
-`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource` and `dailyCosts`, also with `--input`. The output is written first, so a file is still complete. The message goes to stderr:
+`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource`, `costByTag` and `dailyCosts`, also with `--input`. Other commands give an error. The output is written first, so a file is still complete. The message goes to stderr:
 
 ```text
 Cost threshold exceeded: 3,986.66 EUR > 500.00 EUR
@@ -750,7 +750,7 @@ azure-cost accumulatedCost -o markdown > costs.md 2> error.log
 | Azure did not answer in time | Use a shorter period, or a higher `--httpTimeout` (seconds, default 100). |
 | Connection failed | Check your network, VPN, proxy and certificates. |
 | A code that starts with `AADSTS` | A sign-in problem. Often, `az login` solves it. For an application, check its ID and secret. Conditional access policies need your administrator. Look up other codes at `https://login.microsoftonline.com/error?code=<number>`. |
-| An option has no effect | Check the spelling. Unknown options are ignored. |
+| Unknown option | Check the spelling, and see `--help` of the command. |
 | Something else | Run the command again with `--debug` for the full error. Remove IDs and names before you share it. |
 
 ### Waiting and retries

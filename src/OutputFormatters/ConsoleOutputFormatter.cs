@@ -52,9 +52,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
         var costYesterday = accumulatedCostDetails.Costs.Where(a => a.Date == todaysDate.AddDays(-1))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastSevenDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-7))
+        var costLastSevenDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-6))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastThirtyDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-30))
+        var costLastThirtyDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-29))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
 
         var totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);

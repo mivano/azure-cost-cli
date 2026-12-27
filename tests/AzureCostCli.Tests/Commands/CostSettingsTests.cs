@@ -163,7 +163,7 @@ public class CostSettingsTests
     }
 
     [Fact]
-    public void ApplyAutoTimeframe_WithOnlyFrom_DoesNotChangeTimeframe()
+    public void ApplyAutoTimeframe_WithOnlyFrom_SetsCustomTimeframe()
     {
         // Arrange
         var settings = new CostSettings
@@ -176,11 +176,11 @@ public class CostSettingsTests
         settings.ApplyAutoTimeframe();
 
         // Assert
-        settings.Timeframe.ShouldBe(TimeframeType.BillingMonthToDate);
+        settings.Timeframe.ShouldBe(TimeframeType.Custom);
     }
 
     [Fact]
-    public void ApplyAutoTimeframe_WithOnlyTo_DoesNotChangeTimeframe()
+    public void ApplyAutoTimeframe_WithOnlyTo_SetsCustomTimeframe()
     {
         // Arrange
         var settings = new CostSettings
@@ -193,7 +193,7 @@ public class CostSettingsTests
         settings.ApplyAutoTimeframe();
 
         // Assert
-        settings.Timeframe.ShouldBe(TimeframeType.BillingMonthToDate);
+        settings.Timeframe.ShouldBe(TimeframeType.Custom);
     }
 
     [Fact]

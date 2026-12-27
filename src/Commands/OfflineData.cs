@@ -59,14 +59,6 @@ public static class OfflineData
             id => settings.Subscription = id);
     }
 
-    /// <summary>
-    /// Refuses --input and --demo for a command without these options. They would be ignored, and the command would call Azure.
-    /// </summary>
-    public static ValidationResult ValidateNotUsed(CommandContext context) =>
-        FindOption(context, "--input", "--demo") is { } option
-            ? ValidationResult.Error($"The what-if commands do not support {option}, as they need usage details and prices from Azure.")
-            : ValidationResult.Success();
-
     private static ValidationResult ValidateDemo(CommandContext context, CostSettings settings, ref ICostRetriever retriever)
     {
         if (FindOption(context, ScopeOptions) is { } option)

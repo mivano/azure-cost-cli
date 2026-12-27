@@ -101,7 +101,7 @@ public class AccumulatedCostCommandTests
     }
 
     [Fact]
-    public void Validate_WithOnlyFromDate_DoesNotSetTimeframeToCustom()
+    public void Validate_WithOnlyFromDate_SetsTimeframeToCustom()
     {
         // Arrange
         var settings = new AccumulatedCostSettings
@@ -118,7 +118,7 @@ public class AccumulatedCostCommandTests
 
         // Assert
         result.Successful.ShouldBeTrue();
-        settings.Timeframe.ShouldBe(TimeframeType.BillingMonthToDate); // Should remain unchanged
+        settings.Timeframe.ShouldBe(TimeframeType.Custom); // The end date defaults to today
     }
 
     [Fact]

@@ -58,7 +58,7 @@ public class DemoTests
         var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
             CommandRunner.Run(NoAzure, ["what-if", command, "-s", DemoCostRetriever.SubscriptionId.ToString(), .. options]));
 
-        exception.Message.ShouldContain("what-if commands do not support --");
+        exception.Message.ShouldContain("Unknown option");
     }
 
     [Fact]
