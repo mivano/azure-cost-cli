@@ -62,6 +62,7 @@ USAGE:
 EXAMPLES:
     azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
     azure-cost accumulatedCost -o json
+    azure-cost accumulatedCost --chart treemap
     azure-cost costByResource -s 00000000-0000-0000-0000-000000000000 -o text
     azure-cost dailyCosts --dimension MeterCategory
     azure-cost diff   --compare-to new.json --compare-from old.json
@@ -83,6 +84,7 @@ OPTIONS:
         --from            The start date to use for the costs. Defaults to the first day of the previous month
         --to              The end date to use for the costs. Defaults to the current date
         --others-cutoff    10         The number of items to show before collapsing the rest into an 'Others' item                                                                
+        --chart           The chart to use for accumulatedCost in the Console output (Breakdown, Treemap). Defaults to Breakdown
         --query           JMESPath query string. See http://jmespath.org/ for more information and examples  
         --useUSD          Force the use of USD for the currency. Defaults to false to use the currency returned by the API        
         --skipHeader      Skip header creation for specific output formats. Useful when appending the output from multiple runs into one file. Defaults to false 
@@ -245,6 +247,14 @@ This will retrieve the accumulated cost of the subscription. This is the total c
 ```bash
 azure-cost accumulatedCost -s 574385a9-08e9-49fe-91a2-27660d92b8f5
 ```
+
+Use `--chart treemap` to show the costs by service, location and resource group (or subscription) as treemaps in the console output, where a bigger box means a bigger cost. Amounts that are too small to draw, and credits, are listed below the chart:
+
+```bash
+azure-cost accumulatedCost --chart treemap
+```
+
+![Treemaps of the costs by service, location and resource group, with example data.](screenshot_treemap.png)
 
 > This is the default command when you do not specify a command.
 
@@ -710,6 +720,8 @@ The tool supports multiple output formats. The default is `Console` which will o
 The default output format. It will output the results to the console in a graphical way. For example the accumulated costs:
 
 ![](screenshot.png)
+
+The accumulated costs can also be shown as [treemaps](#accumulated-cost), using `--chart treemap`.
 
 
 ### Json / JsonC

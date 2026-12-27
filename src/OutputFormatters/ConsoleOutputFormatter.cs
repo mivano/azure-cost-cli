@@ -15,6 +15,7 @@ using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters.SpectreConsole;
 using Spectre.Console;
 using Spectre.Console.Json;
+using Spectre.Console.Rendering;
 using Columns = Spectre.Console.Columns;
 
 namespace AzureCostCli.OutputFormatters;
@@ -89,6 +90,15 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         table.AddRow(new Markup("[yellow bold]Last 7 days:[/]"), new Money(costLastSevenDays, currency));
         table.AddRow(new Markup("[yellow bold]Last 30 days:[/]"), new Money(costLastThirtyDays, currency));
         table.AddRow(new Markup("[yellow bold]Total in timeframe:[/]"), new Money(totalCostInTimeframe, currency));
+
+        if (settings.Chart == CostChart.Treemap)
+        {
+            AnsiConsole.Write(new Rows(
+                new Markup(headerInfo).Centered(),
+                new Panel(table).Header("Azure Costs").Expand().Border(BoxBorder.Rounded)));
+            WriteTreemaps(settings, accumulatedCostDetails, currency ?? "USD");
+            return Task.CompletedTask;
+        }
 
         var accumulatedCostChart = new BarChart()
             .Width(60)
@@ -209,6 +219,44 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         AnsiConsole.Write(rootTable);
 
         return Task.CompletedTask;
+    }
+
+    private static void WriteTreemaps(AccumulatedCostSettings settings, AccumulatedCostDetails details, string currency)
+    {
+        WriteTreemap("By Service name", details.ByServiceNameCosts, 18);
+        WriteTreemap("By Location", details.ByLocationCosts, 10);
+        if (settings.GetScope.IsSubscriptionBased)
+            WriteTreemap("By Resource Group", details.ByResourceGroupCosts, 10);
+        else
+            WriteTreemap("By Subscription", details.BySubscriptionCosts ?? [], 10);
+
+        void WriteTreemap(string title, IEnumerable<CostNamedItem> costs, int height)
+        {
+            var items = costs.Select(c => new TreemapItem(c.ItemName, settings.UseUSD ? c.CostUsd : c.Cost)).ToList();
+            var positiveCount = items.Count(i => i.Value > 0);
+            var rows = new List<IRenderable>();
+
+            if (positiveCount > 0)
+            {
+                var treemap = new Treemap
+                {
+                    // One box says nothing about proportions, so keep it small.
+                    Height = positiveCount == 1 ? 5 : height,
+                    MaxItems = settings.OthersCutoff,
+                    ValueFormatter = value => $"{value:N2} {currency}"
+                };
+                treemap.Items.AddRange(items);
+                rows.Add(treemap);
+            }
+
+            // A box cannot have a negative size, so mention credits separately.
+            var credits = items.Where(i => i.Value < 0).Sum(i => i.Value);
+            if (credits < 0)
+                rows.Add(new Markup($"[dim]Credits and refunds, not in the chart:[/] {credits:N2} {currency.EscapeMarkup()}"));
+
+            if (rows.Count > 0)
+                AnsiConsole.Write(new Panel(new Rows(rows)).Header(title).Expand().Border(BoxBorder.Rounded));
+        }
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
