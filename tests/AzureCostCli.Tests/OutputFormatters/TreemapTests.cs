@@ -116,10 +116,10 @@ public class TreemapTests
     [Fact]
     public void Render_LeavesOutNumbersThatDoNotFit()
     {
-        var output = Render(new Treemap { Height = 4, Items = { new("Long label", 1234567) } }, 8);
+        var output = Render(new Treemap { Height = 5, ShowPercentage = false, Items = { new("Long label", 1234567) } }, 8);
 
-        output.ShouldContain("Long …");
-        output.ShouldNotContain("234");
+        output.ShouldContain("Long");
+        output.ShouldNotContain("1");
     }
 
     [Theory]
@@ -220,7 +220,9 @@ public class TreemapTests
             {
                 Ansi = color ? AnsiSupport.Yes : AnsiSupport.No,
                 ColorSystem = color ? ColorSystemSupport.TrueColor : ColorSystemSupport.NoColors,
-                Out = new AnsiConsoleOutput(writer)
+                Out = new AnsiConsoleOutput(writer),
+                // Otherwise Spectre.Console turns ANSI codes on when the tests run in GitHub Actions.
+                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
             });
             AnsiConsole.Console.Profile.Width = width;
             AnsiConsole.Console.Profile.Capabilities.Unicode = true;
