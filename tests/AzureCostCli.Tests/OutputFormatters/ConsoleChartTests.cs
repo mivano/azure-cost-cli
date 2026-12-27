@@ -248,6 +248,23 @@ public class ConsoleChartTests
         (await Capture(f => f.WriteBudgets(settings, []))).ShouldContain("No budgets found");
     }
 
+    [Fact]
+    public async Task Budgets_Table_FitsInAnOrdinaryTerminal()
+    {
+        var budget = Budget(1000, forecast: 1200) with
+        {
+            Notifications = [new Notification("Actual_GreaterThan_80_Percent", true, "GreaterThan", 80, [], [], [])]
+        };
+
+        var output = await Capture(f => f.WriteBudgets(new BudgetsSettings { Subscription = Subscription }, [budget]));
+
+        output.ShouldContain("100.00 EUR (10.0");
+        Line(output, "Actual_GreaterThan_80_Percent").ShouldContain("80.00");
+        output.Split('\n').ShouldAllBe(line => line.TrimEnd().Length <= 120);
+
+        (await Capture(f => f.WriteBudgets(new BudgetsSettings(), [Budget(1000)]))).ShouldNotContain("Notifications");
+    }
+
     // ---- dailyCosts ----
 
     private static readonly CostDailyItem[] Daily =

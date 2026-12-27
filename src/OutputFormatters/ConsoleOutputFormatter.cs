@@ -384,22 +384,23 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 .AddColumn("Forecast")
                 .AddColumn("Remaining")
                 .AddColumn("Time Grain")
-                .AddColumn("Notifications")
             ;
+
+        // In a table of their own, as they do not fit next to the budgets on most terminals.
+        var notifications = new Table()
+            .RoundedBorder()
+            .Title("Notifications")
+            .AddColumn("Budget")
+            .AddColumn("Name")
+            .AddColumn("State")
+            .AddColumn("Operator")
+            .AddColumn("Threshold");
 
         foreach (var budget in budgets.OrderByDescending(a => a.Name))
         {
-            var notifications = new Table()
-                .RoundedBorder()
-                .Expand()
-                .AddColumn("Name")
-                .AddColumn("State")
-                .AddColumn("Operator")
-                .AddColumn("Threshold");
-
             foreach (var notification in budget.Notifications)
             {
-                notifications.AddRow(new Markup(notification.Name),
+                notifications.AddRow(new Markup(budget.Name.EscapeMarkup()), new Markup(notification.Name.EscapeMarkup()),
                     new Markup(notification.Enabled ? ":check_mark_button: " : ":cross_mark: "),
                     new Markup(notification.Operator), new Markup(notification.Threshold.ToString("N2")));
             }
@@ -421,7 +422,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 var barLength = (int)Math.Clamp(Math.Round(spendPct / 5), 0, 20);
                 var bar = new string('█', barLength) + new string('░', 20 - barLength);
                 var barColor = spendPct >= 100 ? "red" : spendPct >= 80 ? "yellow" : "green";
-                spendText = $"[{barColor}]{bar}[/] {budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
+                spendText = $"[{barColor}]{bar}[/]\n{budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
             }
             else
             {
@@ -453,11 +454,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 new Markup(spendText),
                 new Markup(forecastText),
                 new Markup(remainingText),
-                new Markup(budget.TimeGrain),
-                notifications);
+                new Markup(budget.TimeGrain));
         }
 
         AnsiConsole.Write(table);
+        if (notifications.Rows.Count > 0)
+            AnsiConsole.Write(notifications);
 
         return Task.CompletedTask;
     }
