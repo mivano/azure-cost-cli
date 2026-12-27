@@ -12,7 +12,7 @@ description: Reads Azure costs with the azure-cost command line tool (Azure Cost
 
 1. Run `azure-cost --version`. If the tool is missing, ask the user before you install it: `dotnet tool install --global azure-cost-cli` (needs .NET 10).
 2. The tool uses the login of the Azure CLI. Check it with `az account show`. **Never run `az login`, `az logout` or `az account set` without asking the user.** Use `-s <subscription-id>` to choose a subscription, and tell the user which one you used.
-3. To try a command without Azure, add `--demo`. That data is invented: never present it as real costs. `regions` and `what-if` have no demo and ignore the option.
+3. To try a command without Azure, add `--demo`. That data is invented: never present it as real costs. **Never use `--demo` with `what-if`**: it ignores the option and calls Azure with the login of the user. `regions` gives an error.
 
 Check the spelling of options, as unknown options are ignored without an error.
 

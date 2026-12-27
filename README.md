@@ -41,7 +41,7 @@ azure-cost dailyCosts --demo --dimension ServiceName
 azure-cost diff --demo --chart treemap
 ```
 
-`--demo` works with all commands that show costs. It does not work with `regions` and `what-if`. A notice on stderr tells that the data is invented; `--quiet` hides it. The data depends on the current date.
+`--demo` works with all commands that show the costs of a subscription. `regions` does not support it. **Do not use it with `what-if`**: that command ignores the option, and uses your Azure login. A notice on stderr tells that the data is invented; `--quiet` hides it. The data depends on the current date.
 
 ### With your own costs
 
@@ -179,7 +179,7 @@ azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 
 `--chart cumulative` compares the costs so far, and the forecast, with your budgets:
 
-![Rising line of the costs of this month and the forecast, below a line for the monthly budget.](docs/screenshots/accumulated-cost-cumulative.png)
+![Rising area with the costs of this month and the forecast, below a line for the monthly budget.](docs/screenshots/accumulated-cost-cumulative.png)
 
 It only shows budgets for exactly the same costs and period. A monthly budget is not shown when you use `--filter`, or when the period does not start on the first day of the month.
 
@@ -208,14 +208,14 @@ azure-cost costByResource --exclude-meter-details --top 4
 ### Cost By Tag
 
 ```bash
-azure-cost costByTag --tag cost-center --tag owner
+azure-cost costByTag --tag cost-center --filter "ResourceGroupName=rg-data-prod;rg-legacy-reports"
 ```
 
 ![Tree with a table of resources for the value data of the tag cost-center, and one for untagged resources.](docs/screenshots/cost-by-tag.png)
 
-Resources without the tag are in the group `(untagged)`. Hide them with `--include-untagged false`. If the tags of a resource changed during the period, its costs are split over the values it had. Azure only adds tags to costs [from the moment you set them](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data#how-tags-are-used-in-cost-and-usage-data).
+Use `--tag` more than once for more tags. Resources without the tag are in the group `(untagged)`. Hide them with `--include-untagged false`. If the tags of a resource changed during the period, its costs are split over the values it had. Azure only adds tags to costs [from the moment you set them](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data#how-tags-are-used-in-cost-and-usage-data).
 
-`-o text` gives a short list:
+`-o text` gives a short list. This is the output without the filter:
 
 ```text
 Tag: cost-center
@@ -327,6 +327,8 @@ azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-0
 ```
 
 ![Tables per service, location and resource group with the costs in both periods and the change.](docs/screenshots/diff.png)
+
+The pictures in this section show `azure-cost diff --demo`, which compares the last 30 days with the 30 days before.
 
 `--chart treemap` shows what changed and how much it matters. The size of a box is the cost in the target period. The color and the text show the change: red is higher, blue is lower, in steps at 5%, 25% and 50%. Items without earlier costs are marked "new". Removed items and credits are listed below the chart.
 
@@ -518,7 +520,7 @@ The output has tables and [Mermaid](https://mermaid.js.org) charts.
 azure-cost accumulatedCost -o markdown > costs.md
 ```
 
-The start of the file:
+Part of the output:
 
 ```markdown
 ## Totals
@@ -741,7 +743,7 @@ azure-cost accumulatedCost -o markdown > costs.md 2> error.log
 | 401, sign-in not accepted | Run `az login --tenant <tenant>` with the tenant of the subscription. |
 | 403, no access | Ask for the Cost Management Reader or Reader role on the scope. A message that viewing costs is turned off needs the billing administrator. |
 | 404, not found | Check the subscription, resource group or billing account. |
-| 400, request not accepted | Read the text after "Azure says". The subscription type may not be [supported](#authentication). |
+| 400, request not accepted | Read the text after "Azure says". Also check that the subscription type is [supported](#authentication). |
 | 429, too many requests | Wait as long as the message says, see [below](#waiting-and-retries). |
 | Azure did not answer in time | Use a shorter period, or a higher `--httpTimeout` (seconds, default 100). |
 | Connection failed | Check your network, VPN, proxy and certificates. |
