@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
@@ -383,22 +384,23 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 .AddColumn("Forecast")
                 .AddColumn("Remaining")
                 .AddColumn("Time Grain")
-                .AddColumn("Notifications")
             ;
+
+        // In a table of their own, as they do not fit next to the budgets on most terminals.
+        var notifications = new Table()
+            .RoundedBorder()
+            .Title("Notifications")
+            .AddColumn("Budget")
+            .AddColumn("Name")
+            .AddColumn("State")
+            .AddColumn("Operator")
+            .AddColumn("Threshold");
 
         foreach (var budget in budgets.OrderByDescending(a => a.Name))
         {
-            var notifications = new Table()
-                .RoundedBorder()
-                .Expand()
-                .AddColumn("Name")
-                .AddColumn("State")
-                .AddColumn("Operator")
-                .AddColumn("Threshold");
-
             foreach (var notification in budget.Notifications)
             {
-                notifications.AddRow(new Markup(notification.Name),
+                notifications.AddRow(new Markup(budget.Name.EscapeMarkup()), new Markup(notification.Name.EscapeMarkup()),
                     new Markup(notification.Enabled ? ":check_mark_button: " : ":cross_mark: "),
                     new Markup(notification.Operator), new Markup(notification.Threshold.ToString("N2")));
             }
@@ -420,7 +422,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 var barLength = (int)Math.Clamp(Math.Round(spendPct / 5), 0, 20);
                 var bar = new string('█', barLength) + new string('░', 20 - barLength);
                 var barColor = spendPct >= 100 ? "red" : spendPct >= 80 ? "yellow" : "green";
-                spendText = $"[{barColor}]{bar}[/] {budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
+                spendText = $"[{barColor}]{bar}[/]\n{budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
             }
             else
             {
@@ -452,11 +454,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 new Markup(spendText),
                 new Markup(forecastText),
                 new Markup(remainingText),
-                new Markup(budget.TimeGrain),
-                notifications);
+                new Markup(budget.TimeGrain));
         }
 
         AnsiConsole.Write(table);
+        if (notifications.Rows.Count > 0)
+            AnsiConsole.Write(notifications);
 
         return Task.CompletedTask;
     }
@@ -491,7 +494,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
 // Keep track of the unique items and their assigned colors
         var colorMap = new Dictionary<string, Color>();
-        var colorCounter = 0;
+        var colorCounter = 1; // 0 is black, which is not visible on a dark background
 
 // List for storing unique items for the legend
         var legendData = new List<IBreakdownChartItem>();
@@ -736,8 +739,10 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
 
-        var tree = new Tree("[green bold]Cost by Tag[/] for [bold]" + settings.Subscription + "[/] between [bold]" +
-                            settings.GetFromDate() + "[/] and [bold]" + settings.GetToDate() + "[/]");
+        // The dates only apply to a custom timeframe.
+        var tree = new Tree("[green bold]Cost by Tag[/]" +
+                            (settings.Subscription != null ? $" for [bold]{settings.Subscription}[/]" : "") +
+                            (settings.Timeframe == TimeframeType.Custom ? $" between [bold]{settings.GetFromDate()}[/] and [bold]{settings.GetToDate()}[/]" : ""));
         AnsiConsole.WriteLine();
 
 
@@ -953,9 +958,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
             AccumulatedCostDetails accumulatedCostTarget)
         {
-            if (settings.Chart == DiffChart.Waterfall)
+            if (settings.Chart != DiffChart.Table)
             {
-                ConsoleCharts.WriteWaterfalls(settings, accumulatedCostSource, accumulatedCostTarget);
+                ConsoleCharts.WriteDiff(settings, accumulatedCostSource, accumulatedCostTarget);
                 return Task.CompletedTask;
             }
 

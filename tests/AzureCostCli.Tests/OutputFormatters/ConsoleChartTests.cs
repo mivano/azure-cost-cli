@@ -60,6 +60,107 @@ public class ConsoleChartTests
         Line(output, "Change:").ShouldContain(change);
     }
 
+    private static Task<string> DiffTreemap(CostNamedItem[] source, CostNamedItem[] target, bool useUsd = false,
+        int cutoff = 10, int width = 120, bool color = false, bool unicode = true) =>
+        ConsoleCapture.Run(width, color, () => new ConsoleOutputFormatter().WriteAccumulatedDiffCost(
+            new DiffSettings { Subscription = Subscription, Chart = DiffChart.Treemap, UseUSD = useUsd, OthersCutoff = cutoff },
+            Details(source), Details(target)), unicode);
+
+    [Theory]
+    [InlineData(false, "90.00 EUR  +12.5%", "40.00 EUR  new", "Removed (-20.00 EUR)", "+30.00 EUR (+30.0")]
+    [InlineData(true, "180.00 USD  +12.5%", "80.00 USD  new", "Removed (-40.00 USD)", "+60.00 USD (+30.0")]
+    public async Task Diff_Treemap_ShowsTheChangeAsText(bool useUsd, string kept, string added, string removed, string change)
+    {
+        var output = await DiffTreemap([Named("Kept", 80), Named("Removed", 20)], [Named("Kept", 90), Named("New", 40)], useUsd);
+
+        output.ShouldContain("Source: 12/01/2026 to 12/01/2026");
+        output.ShouldContain(kept);
+        output.ShouldContain(added);
+        Line(output, "No longer in the target:").ShouldContain(removed);
+        Line(output, "Change:").ShouldContain(change);
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_CalculatesTheChangeOfOthersFromItsItems()
+    {
+        // Others is B, C and D: from 20 to 60. The removed item and the credit are not part of it.
+        var output = await DiffTreemap(
+            [Named("A", 100), Named("B", 15), Named("C", 5), Named("Removed", 500), Named("Credit", -7)],
+            [Named("A", 100), Named("B", 25), Named("C", 20), Named("D", 15), Named("Credit", -9)], cutoff: 2);
+
+        output.ShouldContain("Others");
+        output.ShouldContain("60.00 EUR  +200.0%");
+        output.ShouldContain("100.00 EUR  0.0%");
+        Line(output, "Credits and refunds").ShouldContain("-9.00 EUR (source: -7.00 EUR)");
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_CalculatesTheChangeOfOthers_WhenItIsListedBelowTheChart()
+    {
+        var output = await DiffTreemap([Named("A", 10000), Named("B", 2), Named("C", 2)],
+            [Named("A", 10000), Named("B", 2), Named("C", 1)]);
+
+        output.ShouldContain("+ Others: 3.00 EUR, -25.0%");
+    }
+
+    [Theory]
+    [InlineData(100, 104, "+4.0%", "150;150;150")]
+    [InlineData(100, 96, "-4.0%", "150;150;150")]
+    [InlineData(100, 105, "+5.0%", "175;121;117")]
+    [InlineData(100, 70, "-30.0%", "66;120;196")]
+    [InlineData(100, 40, "-60.0%", "10;92;205")]
+    [InlineData(100, 5000, ">+999%", "205;28;45")]
+    [InlineData(0, 50, "new", "205;28;45")]
+    [InlineData(-10, 50, "+60.00 EUR", "205;28;45")]
+    public async Task Diff_Treemap_ColorsTheBoxByTheChange(double from, double to, string text, string color)
+    {
+        var output = await DiffTreemap([Named("Item", from)], [Named("Item", to)], color: true);
+
+        output.ShouldContain(FormattableString.Invariant($"48;2;{color}m{to:N2} EUR  {text}"));
+        output.ShouldContain("Lower");
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_HandlesEmptyPeriods()
+    {
+        CostNamedItem[] items = [Named("A", 40), Named("B", 30), Named("C", 20), Named("D", 5), Named("E", 5)];
+
+        var noTarget = await DiffTreemap(items, []);
+        noTarget.ShouldContain("There are no costs in the target period");
+        noTarget.ShouldContain("A (-40.00 EUR), B (-30.00 EUR), C (-20.00 EUR), 2 more (-10.00 EUR)");
+        noTarget.ShouldContain("Change: -100.00 EUR (-100.0");
+
+        var noSource = await DiffTreemap([], items);
+        noSource.ShouldContain("40.00 EUR  new");
+        Line(noSource, "Change:").ShouldNotContain("(");
+
+        (await DiffTreemap([], [])).ShouldNotContain("Change:");
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(40)]
+    [InlineData(80)]
+    public async Task Diff_Treemap_FitsNarrowTerminals_WithoutUnicode(int width)
+    {
+        CostNamedItem[] source = [Named("Virtual Machines", 500), Named("Storage", 300), Named("Bandwidth", 80)];
+        CostNamedItem[] target = [Named("Virtual Machines", 700), Named("Storage", 200), Named("Bandwidth", 90)];
+
+        foreach (var color in new[] { false, true })
+        {
+            var output = await DiffTreemap(source, target, width: width, color: color, unicode: false);
+            var plain = System.Text.RegularExpressions.Regex.Replace(output, @"\x1b\[[\d;]*m", "");
+
+            plain.Split('\n').ShouldAllBe(line => line.TrimEnd('\r').Length <= width);
+            if (width < 40)
+                continue; // Spectre.Console shortens the title of the panel with a non-ASCII character.
+
+            // The borders are always box-drawing characters. Everything else is ASCII.
+            plain.Where(c => c is > '\u007F' and < '\u2500' or > '\u257F').ShouldBeEmpty();
+            plain.ShouldContain("+40.0%");
+        }
+    }
+
     // ---- accumulatedCost ----
 
     private static BudgetItem Budget(double amount, string grain = "Monthly", double? spend = 100, double? forecast = null,
@@ -147,6 +248,23 @@ public class ConsoleChartTests
         (await Capture(f => f.WriteBudgets(settings, []))).ShouldContain("No budgets found");
     }
 
+    [Fact]
+    public async Task Budgets_Table_FitsInAnOrdinaryTerminal()
+    {
+        var budget = Budget(1000, forecast: 1200) with
+        {
+            Notifications = [new Notification("Actual_GreaterThan_80_Percent", true, "GreaterThan", 80, [], [], [])]
+        };
+
+        var output = await Capture(f => f.WriteBudgets(new BudgetsSettings { Subscription = Subscription }, [budget]));
+
+        output.ShouldContain("100.00 EUR (10.0");
+        Line(output, "Actual_GreaterThan_80_Percent").ShouldContain("80.00");
+        output.Split('\n').ShouldAllBe(line => line.TrimEnd().Length <= 120);
+
+        (await Capture(f => f.WriteBudgets(new BudgetsSettings(), [Budget(1000)]))).ShouldNotContain("Notifications");
+    }
+
     // ---- dailyCosts ----
 
     private static readonly CostDailyItem[] Daily =
@@ -156,6 +274,15 @@ public class ConsoleChartTests
         new(new DateOnly(2026, 11, 4), "new", 30, 60, "EUR", null),
         new(new DateOnly(2026, 11, 4), "new", 2, 4, "EUR", null)
     ];
+
+    [Fact]
+    public async Task DailyCosts_Bars_AreNotBlack()
+    {
+        var output = await ConsoleCapture.Run(120, true, () => new ConsoleOutputFormatter().WriteDailyCost(new DailyCostSettings(), Daily));
+
+        output.ShouldContain("\e[38;5;1m");
+        output.ShouldNotContain("\e[38;5;0m");
+    }
 
     [Fact]
     public void FillDays_AddsMissingDays_AndSumsDuplicates() =>

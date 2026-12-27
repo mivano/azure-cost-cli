@@ -34,6 +34,15 @@ public class CostSettings : LogCommandSettings, ICostSettings
     [Description("The output format to use. Defaults to Console (Console, Json, JsonC, Text, Markdown, Csv)")]
     public OutputFormat Output { get; set; } = OutputFormat.Console;
     
+    [CommandOption("--input <FILE>")]
+    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
+    public string? Input { get; set; }
+
+    [CommandOption("--demo")]
+    [Description("Show invented costs instead of calling Azure, to try the tool without an Azure subscription or login.")]
+    [DefaultValue(false)]
+    public bool Demo { get; set; }
+
     [CommandOption("-t|--timeframe")]
     [Description(  "The timeframe to use for the costs. Defaults to BillingMonthToDate. When set to Custom, specify the from and to dates using the --from and --to options")]
     public TimeframeType Timeframe { get; set; } = TimeframeType.BillingMonthToDate;
@@ -92,7 +101,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public string PriceApiAddress { get; set; } = "https://prices.azure.com/";
     
     [CommandOption("--httpTimeout <TIMEOUT>")]
-    [Description("Allows overriding the default HTTP timeout in seconds. Defaults to 100 seconds.")]
+    [Description("The time limit in seconds for one attempt of a request. Waiting because Azure limits the number of requests does not count. Defaults to 100 seconds.")]
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]

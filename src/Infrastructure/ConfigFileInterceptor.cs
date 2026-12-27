@@ -20,11 +20,13 @@ public class ConfigFileInterceptor : ICommandInterceptor
         {
             ConfigFileLoader.ApplyToSettings(costSettings, config);
             ApplyNoColor(costSettings.NoColor);
+            WaitNotifier.Quiet = costSettings.Quiet;
         }
         else if (settings is WhatIfSettings whatIfSettings)
         {
             ConfigFileLoader.ApplyToWhatIfSettings(whatIfSettings, config);
             ApplyNoColor(whatIfSettings.NoColor);
+            WaitNotifier.Quiet = whatIfSettings.Quiet;
         }
     }
 

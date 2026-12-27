@@ -45,12 +45,39 @@ public class JsonOutputFormatter : BaseOutputFormatter
             ByLocation = accumulatedCostDetails.ByLocationCosts.OrderByDescending(a => a.Cost)
                 .Select(a => new { Location = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
             ByResourceGroup = accumulatedCostDetails.ByResourceGroupCosts.OrderByDescending(a => a.Cost)
-                .Select(a => new { ResourceGroup = a.ItemName, a.Cost, a.Currency, a.CostUsd })
+                .Select(a => new { ResourceGroup = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
+            // The rest is needed to show the same costs again with --input. There is no subscription for a diff.
+            BySubscription = accumulatedCostDetails.BySubscriptionCosts?.OrderByDescending(a => a.Cost)
+                .Select(a => new { Subscription = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
+            subscription = accumulatedCostDetails.Subscription is { } subscription
+                ? new { subscription.subscriptionId, subscription.displayName }
+                : null,
+            query = accumulatedCostDetails.Subscription != null ? GetQuery(settings) : null,
+            // Leave out the notifications, as these contain contact details.
+            budgets = accumulatedCostDetails.Budgets?.Select(b => b with { Notifications = null! })
         };
 
         WriteJson(settings, output);
         
         return Task.CompletedTask;
+    }
+
+    private static object GetQuery(AccumulatedCostSettings settings)
+    {
+        // The dates are only used for a custom timeframe.
+        var isCustom = settings.Timeframe == TimeframeType.Custom;
+        return new
+        {
+            subscription = settings.Subscription == Guid.Empty ? null : settings.Subscription,
+            resourceGroup = settings.ResourceGroup,
+            billingAccount = settings.BillingAccountId,
+            enrollmentAccount = settings.EnrollmentAccountId,
+            timeframe = settings.Timeframe.ToString(),
+            from = isCustom ? settings.GetFromDate() : (DateOnly?)null,
+            to = isCustom ? settings.GetToDate() : (DateOnly?)null,
+            filter = settings.Filter,
+            metric = settings.Metric.ToString()
+        };
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
@@ -79,6 +106,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
                         .Select(a => new
                         {
                             Date = a.Key,
+                            settings.Dimension,
                             Items = a.Select(b => new { b.Name, b.Cost, b.Currency, b.CostUsd})
                         });
             WriteJson(settings, output);
@@ -90,6 +118,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
             .Select(a => new
             {
                 Date = a.Key,
+                settings.Dimension,
                 Items = a.Select(b => new { b.Name, b.Cost, b.Currency, b.CostUsd, b.Tags})
             });
             WriteJson(settings, output);

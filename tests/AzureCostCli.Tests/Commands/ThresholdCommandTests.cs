@@ -346,6 +346,49 @@ public class ThresholdCommandTests
         exitCode.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ForecastDeviation_WithoutForecast_FailsInsteadOfRaisingAnAlert(bool failOnThreshold)
+    {
+        var (command, settings) = CreateWithoutForecast(actual: 500.0, failOnThreshold);
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(() => InvokeExecuteAsync(command, settings));
+
+        exception.Message.ShouldContain("Azure returned no forecast");
+    }
+
+    [Fact]
+    public async Task ForecastDeviation_WithoutForecastAndCosts_Returns0()
+    {
+        var (command, settings) = CreateWithoutForecast(actual: 0, failOnThreshold: true);
+
+        (await InvokeExecuteAsync(command, settings)).ShouldBe(0);
+    }
+
+    private (ForecastDeviationThresholdCommand, ThresholdSettings) CreateWithoutForecast(double actual, bool failOnThreshold)
+    {
+        var from = new DateOnly(2024, 1, 1);
+        _mockRetriever
+            .Setup(r => r.RetrieveCosts(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+                It.IsAny<MetricType>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+            .ReturnsAsync(new List<CostItem> { new(from, actual, actual, "EUR") });
+        _mockRetriever
+            .Setup(r => r.RetrieveForecastedCosts(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+                It.IsAny<MetricType>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+            .ReturnsAsync([]);
+
+        return (new ForecastDeviationThresholdCommand(_mockRetriever.Object), new ThresholdSettings
+        {
+            Subscription = Guid.NewGuid(),
+            Percentage = 10.0,
+            FailOnThreshold = failOnThreshold,
+            Output = OutputFormat.Text,
+            From = from,
+            To = new DateOnly(2024, 1, 31),
+        });
+    }
+
     // -----------------------------------------------------------------------
     // ServiceSpikeThresholdCommand — Execute logic tests
     // -----------------------------------------------------------------------

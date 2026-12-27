@@ -1,5 +1,5 @@
-using System.Text.Json;
 using AzureCostCli.CostApi;
+using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -10,7 +10,7 @@ namespace AzureCostCli.Commands.Diff;
 
 public class DiffCommand : AsyncCommand<DiffSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public DiffCommand(ICostRetriever costRetriever)
@@ -20,6 +20,24 @@ public class DiffCommand : AsyncCommand<DiffSettings>
 
     public override ValidationResult Validate(CommandContext context, DiffSettings settings)
     {
+        if (settings.Input != null || settings.Demo)
+        {
+            var sourceResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
+            if (!sourceResult.Successful) return sourceResult;
+
+            if (settings.HasFileParams)
+                return ValidationResult.Error("Use either --demo or --compare-from and --compare-to, not both.");
+
+            // Without dates, compare the last 30 days with the days before.
+            if (settings.SourceFrom == null && settings.SourceTo == null)
+            {
+                settings.To ??= settings.GetToDate();
+                settings.From ??= settings.To.Value.AddDays(-29);
+                settings.SourceTo = settings.From.Value.AddDays(-1);
+                settings.SourceFrom = settings.SourceTo.Value.AddDays(settings.From.Value.DayNumber - settings.To.Value.DayNumber);
+            }
+        }
+
         // Automatically set timeframe to Custom if both from and to dates are provided
         settings.ApplyAutoTimeframe();
         
@@ -150,6 +168,14 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 });
         }
 
+        if (!settings.UseUSD)
+        {
+            var currencies = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs)
+                .Select(c => c.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (currencies.Count > 1)
+                WaitNotifier.Write($"Warning: the costs are in different currencies ({string.Join(", ", currencies)}), so the differences are not correct. Use --useUSD to compare them in USD.");
+        }
+
         // Write the output
         await _outputFormatters[settings.Output]
             .WriteAccumulatedDiffCost(settings, accumulatedCostSource, accumulatedCostTarget);
@@ -184,83 +210,22 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
         }
 
-        ctx.Status = "Fetching cost data by service name...";
-        var byServiceNameCosts = await _costRetriever.RetrieveCostByServiceName(settings.Debug,
-            settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
+        var breakdown = await _costRetriever.RetrieveBreakdown(settings, TimeframeType.Custom, fromDate, toDate,
+            status => ctx.Status = status);
 
-        ctx.Status = "Fetching cost data by location...";
-        var byLocationCosts = await _costRetriever.RetrieveCostByLocation(settings.Debug, settings.GetScope,
-            settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
-
-        ctx.Status = "Fetching cost data by resource group...";
-        var byResourceGroupCosts = await _costRetriever.RetrieveCostByResourceGroup(settings.Debug,
-            settings.GetScope, settings.Filter, settings.Metric, TimeframeType.Custom, fromDate, toDate);
-
-        return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, byServiceNameCosts,
-            byLocationCosts, byResourceGroupCosts, bySubscriptionCosts);
+        return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
+            breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts);
     }
 
     private async Task<AccumulatedCostDetails> ReadAccumulatedCost(string file)
     {
         try
         {
-            var options = new JsonSerializerOptions { WriteIndented = true, PropertyNameCaseInsensitive = true };
-            var content = await File.ReadAllTextAsync(file);
-            using var doc = JsonDocument.Parse(content);
-            var root = doc.RootElement;
-
-            var cost = root.GetProperty("cost").Deserialize<List<CostDetail>>(options);
-            var forecastedCosts = root.GetProperty("forecastedCosts").Deserialize<List<CostDetail>>(options);
-            
-            // Use JsonElement to directly access the correct property names in each object
-            var byServiceNames = root.GetProperty("byServiceNames").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("ServiceName").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-
-            var byLocationCosts = root.GetProperty("ByLocation").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("Location").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-
-            var byResourceGroupCosts = root.GetProperty("ByResourceGroup").EnumerateArray()
-                .Select(item => new CostNamedItem(
-                    item.GetProperty("ResourceGroup").GetString(),
-                    item.GetProperty("Cost").GetDouble(),
-                    item.GetProperty("CostUsd").GetDouble(),
-                    item.GetProperty("Currency").GetString()))
-                .ToList();
-           
-            return new AccumulatedCostDetails(null, null,
-                Costs: cost.Select(a => new CostItem(a.Date, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ForecastedCosts: forecastedCosts.Select(a => new CostItem(a.Date, a.Cost, a.CostUsd, a.Currency))
-                    .ToList(),
-                ByServiceNameCosts: byServiceNames
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ByLocationCosts: byLocationCosts
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                ByResourceGroupCosts: byResourceGroupCosts
-                    .Select(a => new CostNamedItem(a.ItemName, a.Cost, a.CostUsd, a.Currency)).ToList(),
-                null);
+            return JsonCostRetriever.Parse(await File.ReadAllTextAsync(file), JsonCostRetriever.AccumulatedCost).Accumulated;
         }
         catch (Exception e)
         {
             throw new Exception($"Error reading the accumulated cost file: {file}", e);
         }
     }
-}
-
-internal class CostDetail
-{
-    public DateOnly Date { get; set; }
-    public string ItemName { get; set; }
-    public double Cost { get; set; }
-    public double CostUsd { get; set; }
-    public string Currency { get; set; }
 }

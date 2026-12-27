@@ -11,7 +11,7 @@ namespace AzureCostCli.Commands.Threshold;
 public abstract class BaseThresholdCommand<TSettings> : AsyncCommand<TSettings>
     where TSettings : ThresholdSettings
 {
-    protected readonly ICostRetriever CostRetriever;
+    protected ICostRetriever CostRetriever;
     protected readonly Dictionary<OutputFormat, BaseOutputFormatter> OutputFormatters =
         OutputFormatterFactory.Create();
 
@@ -22,9 +22,7 @@ public abstract class BaseThresholdCommand<TSettings> : AsyncCommand<TSettings>
 
     public override ValidationResult Validate(CommandContext context, TSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref CostRetriever);
         if (!subResult.Successful) return subResult;
 
         if (settings.Percentage == null && settings.FixedAmount == null)
