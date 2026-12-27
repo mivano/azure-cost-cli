@@ -16,6 +16,7 @@ using AzureCostCli.CostApi;
 using DevLab.JmesPath;
 using Spectre.Console;
 using Spectre.Console.Json;
+using Spectre.Console.Rendering;
 
 namespace AzureCostCli.OutputFormatters;
 
@@ -224,7 +225,7 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                 Console.Write(json);
                 break;
             case OutputFormat.Jsonc:
-                AnsiConsole.Write(
+                AnsiConsole.Write(new UnwrappedRenderable(
                     new JsonText(json)
                         .BracesColor(Color.Red)
                         .BracketColor(Color.Green)
@@ -233,11 +234,21 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                         .StringColor(Color.Green)
                         .NumberColor(Color.Blue)
                         .BooleanColor(Color.Red)
-                        .NullColor(Color.Green));
+                        .NullColor(Color.Green)));
                 break;
             default:
                 throw new ArgumentException($"JsonOutputFormatter does not support output format: {settings.Output}");
         }
+    }
+
+    /// <summary>
+    /// Renders its content without wrapping at the console width. Wrapping would insert line breaks
+    /// inside JSON string values, which makes the output invalid JSON.
+    /// </summary>
+    private sealed class UnwrappedRenderable(IRenderable inner) : Renderable
+    {
+        protected override IEnumerable<Segment> Render(RenderOptions options, int maxWidth)
+            => inner.Render(options, int.MaxValue);
     }
 
     
