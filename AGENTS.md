@@ -21,8 +21,7 @@ src/
 │   ├── Diff/                   # Compare costs between two timeframes
 │   ├── Regions/                # List Azure regions
 │   ├── WhatIf/                 # What-if cost scenarios (region/dev-test)
-│   ├── Threshold/              # CI/CD cost threshold checks (daily-change, forecast-deviation, service-spike, weekly-average)
-│   └── Prices/                 # Price catalog lookup
+│   └── Threshold/              # CI/CD cost threshold checks (daily-change, forecast-deviation, service-spike, weekly-average)
 ├── CostApi/                    # Azure API integration layer
 │   ├── AzureCostApiRetriever.cs    # Calls Azure Cost Management REST API
 │   ├── JsonCostRetriever.cs        # Costs from earlier JSON output (--input)
@@ -84,7 +83,7 @@ dotnet run --project src/azure-cost-cli.csproj -- --help
 # Examples
 dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost --demo --chart treemap   # invented data, no Azure needed
 dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost -o json
-dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost -o text
+dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost --input costs.json -o text
 dotnet run --project src/azure-cost-cli.csproj -- dailyCosts --dimension MeterCategory
 dotnet run --project src/azure-cost-cli.csproj -- costByResource -o csv
 dotnet run --project src/azure-cost-cli.csproj -- budgets -o json
@@ -130,6 +129,15 @@ Specify with `-o` / `--output`: `Console` (default), `Json`, `JsonC`, `Text`, `M
 The console output of some commands has alternative charts, selected with `--chart`. `ConsoleCharts.cs` prepares the cost data, and the chart widgets in `OutputFormatters/SpectreConsole/` only depend on Spectre.Console.
 
 All formatters support all commands. Text and Markdown formatters include region listing, cost-by-tag breakdown, and prices-per-region output.
+
+Errors and notices go to stderr, so stdout can be piped. `--input <FILE>` (or `-` for stdin) reads the JSON output of an earlier run instead of calling Azure, so `JsonCostRetriever` must be able to read the JSON output when you change it.
+
+## Documentation
+
+- `README.md` — the documentation on GitHub. `src/README.md` is the page on NuGet: use only absolute links there. It shows `screenshot.png` in the root, a copy of `docs/screenshots/accumulated-cost.png`. Keep that file, as published packages link to it.
+- `docs/screenshots/make.py` — makes the pictures with `--demo`. Run it after changes in the console output, look at the pictures, and update the example output in `README.md`.
+- `skills/azure-cost-cli/SKILL.md` — instructions for AI agents that use the tool. Update it when commands, options, JSON output or exit codes change.
+- Never put real costs, names or IDs in the documentation, tests or pictures.
 
 ## Key Dependencies
 
