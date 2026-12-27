@@ -23,6 +23,11 @@ public class CostByResourceSettings : CostSettings
     [DefaultValue("cost")]
     public string Sort { get; set; } = "cost";
 
+    [CommandOption("--chart <CHART>")]
+    [Description("The chart to use in the Console output (Table, Treemap, Pareto). Ignored for other output formats. Defaults to Table.")]
+    [DefaultValue(ResourceChart.Table)]
+    public ResourceChart Chart { get; set; } = ResourceChart.Table;
+
     public ValidationResult ValidateCostByResourceSettings()
     {
         if (Top < 0)
@@ -33,4 +38,11 @@ public class CostByResourceSettings : CostSettings
 
         return ValidationResult.Success();
     }
+}
+
+public enum ResourceChart
+{
+    Table,
+    Treemap,
+    Pareto
 }

@@ -82,7 +82,7 @@ public class TreemapTests
         output.ShouldContain("[Apples]");
         output.ShouldContain("75 kg");
         output.ShouldContain("Pears");
-        output.ShouldContain(0.25.ToString("P1"));
+        output.ShouldContain(FormattableString.Invariant($"{0.25:P1}"));
         output.ShouldNotContain("Refund");
         output.ShouldNotContain("Nothing");
         output.ShouldNotContain("Bad");
@@ -94,7 +94,7 @@ public class TreemapTests
         var output = Render(new Treemap { Height = 8, Items = { new("Large", 381.77), new("Tiny", 1.53) } }, 100);
 
         output.ShouldContain("Large");
-        output.ShouldContain($"+ Tiny: {1.53:N2}, {0.004:P1}");
+        output.ShouldContain(FormattableString.Invariant($"+ Tiny: {1.53:N2}, {0.004:P1}"));
         output.ShouldNotContain("Others");
     }
 
@@ -105,8 +105,8 @@ public class TreemapTests
 
         output.ShouldContain("Azure Database");
         output.ShouldContain("for PostgreSQL");
-        output.ShouldContain($"{10:N2}");
-        output.ShouldContain(1.ToString("P1"));
+        output.ShouldContain(FormattableString.Invariant($"{10:N2}"));
+        output.ShouldContain(FormattableString.Invariant($"{1:P1}"));
     }
 
     [Fact]
@@ -171,9 +171,9 @@ public class TreemapTests
         var output = await RenderAccumulatedCost(CostChart.Treemap);
 
         output.ShouldContain("Virtual Machines");
-        output.ShouldContain($"{300:N2} EUR");
+        output.ShouldContain(FormattableString.Invariant($"{300:N2} EUR"));
         output.ShouldContain("Credits and refunds");
-        output.ShouldContain($"{-50:N2} EUR");
+        output.ShouldContain(FormattableString.Invariant($"{-50:N2} EUR"));
         output.ShouldContain("rg-app");
         output.ShouldNotContain("Accumulated cost in EUR");
     }
@@ -191,11 +191,7 @@ public class TreemapTests
             values.OrderDescending().Select((v, i) => new TreemapItem($"item{i}", v)).ToList(), width, height);
 
     private static string Render(IRenderable renderable, int width, bool color = false) =>
-        Capture(width, color, () =>
-        {
-            AnsiConsole.Write(renderable);
-            return Task.CompletedTask;
-        }).GetAwaiter().GetResult();
+        ConsoleCapture.Render(renderable, width, color);
 
     private static Task<string> RenderAccumulatedCost(CostChart chart)
     {
@@ -206,33 +202,7 @@ public class TreemapTests
             [Item("Virtual Machines", 300), Item("Storage", 100), Item("Refund", -50)],
             [Item("EU West", 350)], [Item("rg-app", 350)], []);
 
-        return Capture(160, false, () => new ConsoleOutputFormatter().WriteAccumulatedCost(
+        return ConsoleCapture.Run(160, false, () => new ConsoleOutputFormatter().WriteAccumulatedCost(
             new AccumulatedCostSettings { Subscription = Guid.NewGuid(), Chart = chart }, details));
-    }
-
-    private static async Task<string> Capture(int width, bool color, Func<Task> write)
-    {
-        var originalConsole = AnsiConsole.Console;
-        using var writer = new StringWriter();
-        try
-        {
-            AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
-            {
-                Ansi = color ? AnsiSupport.Yes : AnsiSupport.No,
-                ColorSystem = color ? ColorSystemSupport.TrueColor : ColorSystemSupport.NoColors,
-                Out = new AnsiConsoleOutput(writer),
-                // Otherwise Spectre.Console turns ANSI codes on when the tests run in GitHub Actions.
-                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
-            });
-            AnsiConsole.Console.Profile.Width = width;
-            AnsiConsole.Console.Profile.Capabilities.Unicode = true;
-            await write();
-        }
-        finally
-        {
-            AnsiConsole.Console = originalConsole;
-        }
-
-        return writer.ToString();
     }
 }

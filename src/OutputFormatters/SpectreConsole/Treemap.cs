@@ -11,7 +11,10 @@ namespace AzureCostCli.OutputFormatters.SpectreConsole;
 /// <param name="Label">The label, as plain text (not markup).</param>
 /// <param name="Value">The value that determines the size of the box.</param>
 /// <param name="Color">The background color of the box, or null to use the palette of the treemap.</param>
-public sealed record TreemapItem(string Label, double Value, Color? Color = null);
+/// <param name="Children">
+/// The parts of the item, drawn inside its box when there is room. Their values should add up to the value of the item.
+/// </param>
+public sealed record TreemapItem(string Label, double Value, Color? Color = null, IReadOnlyList<TreemapItem>? Children = null);
 
 /// <summary>
 /// A renderable treemap: every item is a box, and the area of the box is proportional to its value.
@@ -93,7 +96,8 @@ public sealed class Treemap : Renderable
         foreach (var (item, box) in boxes)
         {
             var color = item.Color ?? (paletteIndex < Palette.Count ? Palette[paletteIndex++] : FallbackColor);
-            Draw(canvas, item, box, color, total, options.Unicode);
+            if (!TryDrawChildren(canvas, item, box, color, total, options.Unicode))
+                Draw(canvas, item, box, color, total, options.Unicode);
         }
 
         foreach (var segment in canvas.GetSegments())
@@ -102,8 +106,8 @@ public sealed class Treemap : Renderable
         if (notDrawn != null)
         {
             var text = $"+ {notDrawn.Label}: {string.Join(", ", GetDetails(notDrawn, total))}";
-            if (GetWidth(text) > width)
-                text = Truncate($"+ {notDrawn.Label}", width, options.Unicode);
+            if (ChartText.GetWidth(text) > width)
+                text = ChartText.Truncate($"+ {notDrawn.Label}", width, options.Unicode);
             yield return new Segment(text, new Style(decoration: Decoration.Dim));
             yield return Segment.LineBreak;
         }
@@ -114,11 +118,14 @@ public sealed class Treemap : Renderable
     /// Returns the combined item separately when even that is too small.
     /// </summary>
     internal (List<(TreemapItem Item, Box Box)> Boxes, TreemapItem? NotDrawn) Layout(
-        IReadOnlyList<TreemapItem> sortedItems, int width, int height)
+        IReadOnlyList<TreemapItem> sortedItems, int width, int height) => Layout(sortedItems, width, height, MaxItems);
+
+    private (List<(TreemapItem Item, Box Box)> Boxes, TreemapItem? NotDrawn) Layout(
+        IReadOnlyList<TreemapItem> sortedItems, int width, int height, int? maxItems)
     {
         var keep = sortedItems.Count;
-        if (MaxItems is > 0 && MaxItems < keep)
-            keep = MaxItems.Value - 1;
+        if (maxItems is > 0 && maxItems < keep)
+            keep = maxItems.Value - 1;
 
         for (; keep > 0; keep--)
         {
@@ -213,9 +220,45 @@ public sealed class Treemap : Renderable
         return Math.Max(factor * largest, 1 / (factor * smallest));
     }
 
+    /// <summary>Draws a title with the children below it, all in the color of the item. Returns false without enough room.</summary>
+    private bool TryDrawChildren(Canvas canvas, TreemapItem item, Box box, Color background, double total, bool unicode)
+    {
+        var children = item.Children?.Where(i => i.Value > 0 && double.IsFinite(i.Value)).OrderByDescending(i => i.Value).ToList();
+        if (children == null || children.Count < 2 || box.Width < 16 || box.Height < 4)
+            return false;
+
+        var (boxes, notDrawn) = Layout(children, box.Width, box.Height - 1, null);
+        if (boxes.Count < 2)
+            return false;
+
+        // The title has the opposite colors of the boxes, so it stands out.
+        var titleStyle = new Style(background, ChartText.GetReadableForeground(background), Decoration.Bold);
+        canvas.Fill(box with { Bottom = box.Top + 1 }, titleStyle);
+        var details = string.Join(", ", GetDetails(item, total));
+        if (notDrawn != null)
+            details += $" (+ {notDrawn.Label}: {ValueFormatter(notDrawn.Value)})";
+        var width = box.Width - 2;
+        var label = ChartText.Clean(item.Label);
+        if (ChartText.GetWidth($"{label}: {details}") <= width)
+            label += $": {details}";
+        else if (ChartText.GetWidth($"{label}: {ValueFormatter(item.Value)}") <= width)
+            label += $": {ValueFormatter(item.Value)}";
+        else if (ShowPercentage && ChartText.GetWidth($"{label}: {item.Value / total:P1}") <= width)
+            label += $": {(item.Value / total).ToString("P1", CultureInfo.CurrentCulture)}";
+        canvas.Write(box.Left + 1, box.Top, ChartText.Truncate(label, width, unicode), titleStyle);
+
+        foreach (var (child, childBox) in boxes)
+        {
+            Draw(canvas, child, new Box(box.Left + childBox.Left, box.Top + 1 + childBox.Top,
+                box.Left + childBox.Right, box.Top + 1 + childBox.Bottom), background, total, unicode);
+        }
+
+        return true;
+    }
+
     private void Draw(Canvas canvas, TreemapItem item, Box box, Color background, double total, bool unicode)
     {
-        var foreground = GetReadableForeground(background);
+        var foreground = ChartText.GetReadableForeground(background);
         var textStyle = new Style(foreground, background);
         var borderStyle = new Style(foreground.Blend(background, 0.5f), background);
 
@@ -233,7 +276,7 @@ public sealed class Treemap : Renderable
         var height = box.Height - (hasTopAndBottom ? 2 : 0);
 
         // Numbers are left out when they do not fit, as a shortened number is misleading.
-        var details = GetDetails(item, total).Where(d => GetWidth(d) <= width).ToList();
+        var details = GetDetails(item, total).Where(d => ChartText.GetWidth(d) <= width).ToList();
         var labelLines = Wrap(item.Label, width, Math.Max(1, height - details.Count), unicode);
 
         var line = top;
@@ -259,58 +302,17 @@ public sealed class Treemap : Renderable
         {
             if (lines.Count == maxLines - 1)
             {
-                lines.Add(Truncate(string.Join(' ', words), width, unicode));
+                lines.Add(ChartText.Truncate(string.Join(' ', words), width, unicode));
                 break;
             }
 
             var line = words.Dequeue();
-            while (words.Count > 0 && GetWidth($"{line} {words.Peek()}") <= width)
+            while (words.Count > 0 && ChartText.GetWidth($"{line} {words.Peek()}") <= width)
                 line += " " + words.Dequeue();
-            lines.Add(Truncate(line, width, unicode));
+            lines.Add(ChartText.Truncate(line, width, unicode));
         }
 
         return lines;
-    }
-
-    private static Color GetReadableForeground(Color background)
-    {
-        // The point where black and white text have the same WCAG contrast.
-        static double Linear(byte channel)
-        {
-            var value = channel / 255.0;
-            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
-        }
-
-        var luminance = 0.2126 * Linear(background.R) + 0.7152 * Linear(background.G) + 0.0722 * Linear(background.B);
-        return luminance > 0.179 ? Color.Black : Color.White;
-    }
-
-    private static string Truncate(string text, int width, bool unicode)
-    {
-        var ellipsis = unicode ? "…" : ".";
-        if (GetWidth(text) <= width)
-            return text;
-
-        var result = new StringBuilder();
-        var used = GetWidth(ellipsis);
-        foreach (var element in GetTextElements(text))
-        {
-            used += GetWidth(element);
-            if (used > width)
-                break;
-            result.Append(element);
-        }
-
-        return result.Append(ellipsis).ToString();
-    }
-
-    private static int GetWidth(string text) => new Segment(text).CellCount();
-
-    private static IEnumerable<string> GetTextElements(string text)
-    {
-        var enumerator = StringInfo.GetTextElementEnumerator(text);
-        while (enumerator.MoveNext())
-            yield return enumerator.GetTextElement();
     }
 
     /// <summary>A box in terminal cells. Right and Bottom are exclusive.</summary>
@@ -364,9 +366,9 @@ public sealed class Treemap : Renderable
 
         public void Write(int x, int y, string text, Style style)
         {
-            foreach (var element in GetTextElements(text))
+            foreach (var element in ChartText.GetTextElements(text))
             {
-                var elementWidth = GetWidth(element);
+                var elementWidth = ChartText.GetWidth(element);
                 if (elementWidth == 0 || element.Any(char.IsControl))
                     continue;
 

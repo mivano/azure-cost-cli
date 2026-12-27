@@ -58,4 +58,8 @@ public record AccumulatedCostDetails(
     IEnumerable<CostNamedItem> ByServiceNameCosts,
     IEnumerable<CostNamedItem> ByLocationCosts,
     IEnumerable<CostNamedItem> ByResourceGroupCosts,
-    IEnumerable<CostNamedItem>? BySubscriptionCosts);
+    IEnumerable<CostNamedItem>? BySubscriptionCosts)
+{
+    /// <summary>The budgets of the scope, or null when they could not be retrieved. Only used by the cumulative chart.</summary>
+    public IReadOnlyList<BudgetItem>? Budgets { get; init; }
+}

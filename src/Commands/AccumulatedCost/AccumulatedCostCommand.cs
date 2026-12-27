@@ -135,8 +135,24 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                     settings.Metric,
                     settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
 
+                IReadOnlyList<BudgetItem>? budgets = null;
+                if (settings is { Output: OutputFormat.Console, Chart: CostChart.Cumulative })
+                {
+                    ctx.Status = "Fetching budgets...";
+                    try
+                    {
+                        budgets = (await _costRetriever.RetrieveBudgets(settings.Debug, settings.GetScope)).ToList();
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // The costs are still useful without the budgets, and the chart mentions that they are missing.
+                        if (settings.Debug)
+                            AnsiConsole.WriteLine($"Could not retrieve the budgets: {e.Message}");
+                    }
+                }
+
                 accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, byServiceNameCosts,
-                    byLocationCosts, byResourceGroupCosts, bySubscriptionCosts);
+                    byLocationCosts, byResourceGroupCosts, bySubscriptionCosts) { Budgets = budgets };
 
             });
 

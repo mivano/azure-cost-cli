@@ -84,7 +84,7 @@ OPTIONS:
         --from            The start date to use for the costs. Defaults to the first day of the previous month
         --to              The end date to use for the costs. Defaults to the current date
         --others-cutoff    10         The number of items to show before collapsing the rest into an 'Others' item                                                                
-        --chart           The chart to use for accumulatedCost in the Console output (Breakdown, Treemap). Defaults to Breakdown
+        --chart           The chart to use in the Console output. The available charts depend on the command, see the Console output format below
         --query           JMESPath query string. See http://jmespath.org/ for more information and examples  
         --useUSD          Force the use of USD for the currency. Defaults to false to use the currency returned by the API        
         --skipHeader      Skip header creation for specific output formats. Useful when appending the output from multiple runs into one file. Defaults to false 
@@ -256,6 +256,16 @@ azure-cost accumulatedCost --chart treemap
 
 ![Treemaps of the costs by service, location and resource group, with example data.](screenshot_treemap.png)
 
+Use `--chart cumulative` to compare the costs so far, and the forecast, with your budgets:
+
+```bash
+azure-cost accumulatedCost --chart cumulative
+```
+
+![Accumulated cost and forecast compared with a budget, with example data.](screenshot_cumulative.png)
+
+Only budgets that cover exactly the same costs and period are shown. For example, a monthly budget is not shown when you use `--filter`, or a period that does not start on the first day of the month.
+
 > This is the default command when you do not specify a command.
 
 ### Cost By Resource
@@ -300,6 +310,24 @@ azure-cost costByResource -s 574385a9-08e9-49fe-91a2-27660d92b8f5 --top 5 --sort
 
 > Note: `--top` limits the total number of resources passed to formatters. This is different from `--others-cutoff`, which collapses smaller items into an "Others" row in console output.
 
+#### Charts
+
+Use `--chart treemap` to show each resource group as a box, with its resources inside:
+
+```bash
+azure-cost costByResource --chart treemap
+```
+
+![Treemap of resource groups and their resources, with example data.](screenshot_resources_treemap.png)
+
+Use `--chart pareto` to see which resources make up most of the costs. The percentages are running totals, and the resources that make up the first 80% are highlighted:
+
+```bash
+azure-cost costByResource --chart pareto
+```
+
+![Resources sorted by cost, with example data.](screenshot_pareto.png)
+
 ### Cost By Tag
 
 This will retrieve the cost of the subscription by the provided tag key(s). So if you tag your resources with, e.g. a `cost-center` or a `creator`, you can retrieve the cost of the subscription by those tags. You can specify multiple tags by using the `--tag` parameter multiple times. 
@@ -343,6 +371,34 @@ azure-cost dailyCosts
 The above screenshots show the default console output, but the other formatters can also be used.
 
 The available dimensions are: `ResourceGroup`,`ResourceGroupName`,`ResourceLocation`,`ConsumedService`,`ResourceType`,`ResourceId`,`MeterId`,`BillingMonth`,`MeterCategory`,`MeterSubcategory`,`Meter`,`AccountName`,`DepartmentName`,`SubscriptionId`,`SubscriptionName`,`ServiceName`,`ServiceTier`,`EnrollmentAccountName`,`BillingAccountId`,`ResourceGuid`,`BillingPeriod`,`InvoiceNumber`,`ChargeType`,`PublisherType`,`ReservationId`,`ReservationName`,`Frequency`,`PartNumber`,`CostAllocationRuleName`,`MarkupRuleName`,`PricingModel`,`BenefitId`,`BenefitName`
+
+#### Charts
+
+Use `--chart` to show the daily costs in another way. A calendar shows which days were expensive:
+
+```bash
+azure-cost dailyCosts --chart calendar --from 2026-09-03 --to 2026-12-11
+```
+
+![Calendar with a shade for the costs of each day, with example data.](screenshot_calendar.png)
+
+A heatmap shows which item in the dimension caused a peak:
+
+```bash
+azure-cost dailyCosts --chart heatmap --dimension ResourceGroupName
+```
+
+![Heatmap with a row per resource group and a column per day, with example data.](screenshot_heatmap.png)
+
+Sparklines show the trend of each item:
+
+```bash
+azure-cost dailyCosts --chart sparkline
+```
+
+![Table with a small trend line per resource group, with example data.](screenshot_sparkline.png)
+
+When there are more days than fit, the heatmap and the sparklines show averages over one or more weeks.
 
 ### Include Tags
 This option allows to include the dimensions' Tags in the same row. Tags allow cost analysis customization. Adding the Tags from the dimension allows complementary analysis in tools like Power BI. This option is enabled for DailyCost report and for Json, JsonC, and Csv expor formats. Using other formats, ignores the option. 
@@ -389,6 +445,14 @@ All the different formatters can be used to output the data, so you can further 
 azure-cost detectAnomalies
 ```
 
+Use `--chart sparkline` for a shorter overview, with the trend of the whole period and the day of the anomaly in red:
+
+```bash
+azure-cost detectAnomalies --chart sparkline
+```
+
+![Anomalies with a small trend line, with example data.](screenshot_anomalies_sparkline.png)
+
 ### Budgets
 
 This will retrieve the available budgets for the subscription. It will show the current status of the budget and the amount of the budget. It now also includes **spend tracking** information:
@@ -408,6 +472,16 @@ azure-cost budgets -s 574385a9-08e9-49fe-91a2-27660d92b8f5
 ```
 
 Output is available in all formats (`-o text`, `-o json`, `-o markdown`, `-o csv`, `-o console`).
+
+Use `--chart gauge` to show the spending and the forecast (the lighter part) of each budget. The arrow shows where you would be when spending the same amount every day:
+
+```bash
+azure-cost budgets --chart gauge
+```
+
+![Bars with the spending and forecast of each budget, with example data.](screenshot_gauge.png)
+
+The arrow is left out when the start of the budget period is not known, such as for budgets per billing month.
 
 ### Regions
 
@@ -433,6 +507,18 @@ azure-cost diff --source-from 2025-03-01 --source-to 2025-03-31 --from 2025-04-0
 ```
 
 The `--source-from` and `--source-to` options define the baseline (source) period. The `--from` and `--to` options define the target (current) period. All standard options like `-s`, `-o`, `--useUSD`, and `--filter` work as expected.
+
+#### Waterfall chart
+
+Use `--chart waterfall` to see which services, locations and resource groups made the costs go up or down. It works for both modes:
+
+```bash
+azure-cost diff --chart waterfall --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-01 --to 2026-11-30
+```
+
+![Waterfall charts with the changes between two periods, with example data.](screenshot_waterfall.png)
+
+The bars do not start at zero when the changes are small compared to the total. The chart then shows a break in the bars, and mentions where they start.
 
 #### File-based comparison
 
@@ -721,7 +807,18 @@ The default output format. It will output the results to the console in a graphi
 
 ![](screenshot.png)
 
-The accumulated costs can also be shown as [treemaps](#accumulated-cost), using `--chart treemap`.
+Some commands have other charts, which you select with `--chart`. The other output formats ignore this option.
+
+| Command | Charts |
+|---------|--------|
+| [`accumulatedCost`](#accumulated-cost) | `breakdown` (default), `treemap`, `cumulative` |
+| [`dailyCosts`](#daily-costs) | `bars` (default), `calendar`, `heatmap`, `sparkline` |
+| [`costByResource`](#cost-by-resource) | `table` (default), `treemap`, `pareto` |
+| [`diff`](#diff) | `table` (default), `waterfall` |
+| [`budgets`](#budgets) | `table` (default), `gauge` |
+| [`detectAnomalies`](#detect-anomalies) | `bars` (default), `sparkline` |
+
+Terminals without colors, and output to a file, use characters instead of shades.
 
 
 ### Json / JsonC
