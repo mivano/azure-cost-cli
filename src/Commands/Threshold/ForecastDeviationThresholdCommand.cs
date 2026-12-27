@@ -37,6 +37,13 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
         var actual = actualCosts.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
         var forecast = forecastedCosts.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
 
+        // Without a forecast there is nothing to compare with. Counting it as zero would raise a false alert.
+        // Without costs, the outcome does not depend on the forecast, as only higher costs exceed the threshold.
+        if (forecastedCosts.Count == 0 && actual > 0)
+            throw new InvalidOperationException(
+                "Cannot check the forecast deviation, as Azure returned no forecast. " +
+                "Azure gives no forecast for a period in the past, or when there is too little usage to base it on.");
+
         double deviationPct = forecast == 0
             ? (actual > 0 ? 100.0 : 0.0)
             : (actual - forecast) / forecast * 100.0;
