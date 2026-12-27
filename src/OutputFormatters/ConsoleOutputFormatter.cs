@@ -22,6 +22,8 @@ namespace AzureCostCli.OutputFormatters;
 
 public class ConsoleOutputFormatter : BaseOutputFormatter
 {
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,
         AccumulatedCostDetails accumulatedCostDetails)
     {
@@ -91,12 +93,15 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         table.AddRow(new Markup("[yellow bold]Last 30 days:[/]"), new Money(costLastThirtyDays, currency));
         table.AddRow(new Markup("[yellow bold]Total in timeframe:[/]"), new Money(totalCostInTimeframe, currency));
 
-        if (settings.Chart == CostChart.Treemap)
+        if (settings.Chart is CostChart.Treemap or CostChart.Cumulative)
         {
             AnsiConsole.Write(new Rows(
                 new Markup(headerInfo).Centered(),
                 new Panel(table).Header("Azure Costs").Expand().Border(BoxBorder.Rounded)));
-            WriteTreemaps(settings, accumulatedCostDetails, currency ?? "USD");
+            if (settings.Chart == CostChart.Treemap)
+                WriteTreemaps(settings, accumulatedCostDetails, currency ?? "USD");
+            else
+                ConsoleCharts.WriteCumulative(settings, accumulatedCostDetails, currency ?? "USD");
             return Task.CompletedTask;
         }
 
@@ -262,6 +267,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
         int totalCount = 0, double totalCost = 0, string currency = "USD")
     {
+        if (settings.Chart != ResourceChart.Table)
+        {
+            ConsoleCharts.WriteResources(settings, resources, totalCount, totalCost, currency);
+            return Task.CompletedTask;
+        }
+
         // When we have meter details, we output the tree, otherwise we output a table
         if (settings.ExcludeMeterDetails == false)
         {
@@ -355,6 +366,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
     public override Task WriteBudgets(BudgetsSettings settings, IEnumerable<BudgetItem> budgets)
     {
+        if (settings.Chart == BudgetChart.Gauge)
+        {
+            ConsoleCharts.WriteGauges(budgets, DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime));
+            return Task.CompletedTask;
+        }
+
         var table = new Table()
                 .RoundedBorder()
                 .Expand()
@@ -453,6 +470,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
         
+        if (settings.Chart != DailyCostChart.Bars)
+        {
+            ConsoleCharts.WriteDailyCosts(settings, dailyCosts.ToList());
+            return Task.CompletedTask;
+        }
+
         const string othersLabel = "(others)";
 
         var t = new Table();
@@ -640,6 +663,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
                     if (subNode != null)
                     {
+                        if (settings.Chart == AnomalyChart.Sparkline)
+                        {
+                            subNode.AddNode(ConsoleCharts.CreateAnomalyTrend(a.Data, a.DetectionDate));
+                            continue;
+                        }
+
                         // Only show the relevant data for the anomaly, so from now until the detection date + a couple of days
                         var relevantDays = a.Data.Where(c =>
                             c.Date >= a.DetectionDate.AddDays(-3) && c.Date <= a.DetectionDate.AddDays(3));
@@ -924,6 +953,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
             AccumulatedCostDetails accumulatedCostTarget)
         {
+            if (settings.Chart == DiffChart.Waterfall)
+            {
+                ConsoleCharts.WriteWaterfalls(settings, accumulatedCostSource, accumulatedCostTarget);
+                return Task.CompletedTask;
+            }
+
             var rootTable = new Table();
             rootTable.Border(TableBorder.None);
             rootTable.AddColumn("").Expand();

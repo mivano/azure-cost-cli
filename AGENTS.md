@@ -123,6 +123,8 @@ azure-cost accumulatedCost -o json
 
 Specify with `-o` / `--output`: `Console` (default), `Json`, `JsonC`, `Text`, `Markdown`, `Csv`
 
+The console output of some commands has alternative charts, selected with `--chart`. `ConsoleCharts.cs` prepares the cost data, and the chart widgets in `OutputFormatters/SpectreConsole/` only depend on Spectre.Console.
+
 All formatters support all commands. Text and Markdown formatters include region listing, cost-by-tag breakdown, and prices-per-region output.
 
 ## Key Dependencies

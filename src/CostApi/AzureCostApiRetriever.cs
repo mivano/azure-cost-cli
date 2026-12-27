@@ -1119,7 +1119,11 @@ public class AzureCostApiRetriever : ICostRetriever
             }
 
             var budgetItem = new BudgetItem(name, id, amount, timeGrain, startDate, endDate, currentSpendAmount,
-                currentSpendCurrency, forecastAmount, forecastCurrency, notifications);
+                currentSpendCurrency, forecastAmount, forecastCurrency, notifications)
+            {
+                HasFilter = properties.TryGetProperty("filter", out var filter) &&
+                            filter.ValueKind == JsonValueKind.Object && filter.EnumerateObject().Any()
+            };
             budgetItems.Add(budgetItem);
         }
 

@@ -41,4 +41,15 @@ public class DetectAnomalySettings : CostSettings
     [Description("Trailing days to treat as potential billing ingestion lag before reporting removed costs. Defaults to 2. Set to 0 to disable.")]
     [DefaultValue(2)]
     public int IngestionLagDays { get; set; } = 2;
+
+    [CommandOption("--chart <CHART>")]
+    [Description("The chart to use in the Console output (Bars, Sparkline). Ignored for other output formats. Defaults to Bars.")]
+    [DefaultValue(AnomalyChart.Bars)]
+    public AnomalyChart Chart { get; set; } = AnomalyChart.Bars;
+}
+
+public enum AnomalyChart
+{
+    Bars,
+    Sparkline
 }
