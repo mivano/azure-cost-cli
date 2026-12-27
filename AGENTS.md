@@ -11,6 +11,7 @@ src/
 ├── Program.cs                  # Entry point, DI setup, Spectre.Console.Cli command registration
 ├── Commands/                   # CLI commands (one subfolder per command)
 │   ├── CommandHelpers.cs       # Shared validation: subscription resolution, timeframe, version
+│   ├── OfflineData.cs          # Selects the data source: Azure, --input or --demo
 │   ├── AccumulatedCost/        # Default command: accumulated cost overview
 │   ├── DailyCost/              # Daily costs grouped by dimension
 │   ├── CostByResource/         # Cost breakdown by resource
@@ -24,6 +25,8 @@ src/
 │   └── Prices/                 # Price catalog lookup
 ├── CostApi/                    # Azure API integration layer
 │   ├── AzureCostApiRetriever.cs    # Calls Azure Cost Management REST API
+│   ├── JsonCostRetriever.cs        # Costs from earlier JSON output (--input)
+│   ├── DemoCostRetriever.cs        # Invented costs (--demo)
 │   ├── AzurePriceRetriever.cs      # Calls Azure Retail Prices API
 │   ├── AzureRegionsRetriever.cs    # Calls Azure Regions API
 │   └── PollyPolicyExtensions.cs    # Retry/resilience policies (Polly)
@@ -35,7 +38,7 @@ src/
 Each command inherits from `AsyncCommand<TSettings>` (Spectre.Console.Cli) and follows a consistent pattern:
 - A `*Settings.cs` class defines CLI options/arguments
 - A `*Command.cs` class implements the command logic
-- `Validate()` uses `CommandHelpers` for subscription resolution and timeframe validation
+- `Validate()` uses `OfflineData.ValidateSource()` for the data source and subscription, and `CommandHelpers` for timeframe validation
 - Formatters are initialized via `OutputFormatterFactory.Create()`
 - Commands call `ICostRetriever` / `IPriceRetriever` / `IRegionsRetriever` (injected via DI)
 - Results are rendered through the appropriate `OutputFormatter`
@@ -79,6 +82,7 @@ dotnet run --project src/azure-cost-cli.csproj -- [command] [options]
 dotnet run --project src/azure-cost-cli.csproj -- --help
 
 # Examples
+dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost --demo --chart treemap   # invented data, no Azure needed
 dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost -o json
 dotnet run --project src/azure-cost-cli.csproj -- accumulatedCost -o text
 dotnet run --project src/azure-cost-cli.csproj -- dailyCosts --dimension MeterCategory
@@ -151,5 +155,6 @@ GitHub Actions workflows in `.github/workflows/`:
 - Subscription resolution and timeframe validation are centralized in `CommandHelpers`
 - Formatter dictionaries are created via `OutputFormatterFactory.Create()`
 - API calls go through the `CostApi/` layer interfaces, never directly from commands
+- JSON output is also the input for `--input`: only add properties, keep `JsonCostRetriever` in step, and keep files without the new properties working
 - Output rendering is delegated to `OutputFormatters/` classes
 - HTTP resilience uses Polly retry-after policies for Azure API rate limiting

@@ -20,6 +20,13 @@ public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
         var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
+        // Early in the month, the default timeframe is too short to have anomalies in the demo data.
+        if (settings is { Demo: true, Timeframe: TimeframeType.BillingMonthToDate, From: null, To: null })
+        {
+            settings.To = settings.GetToDate();
+            settings.From = settings.To.Value.AddDays(-29);
+        }
+
         return CommandHelpers.ValidateTimeframe(settings);
     }
 

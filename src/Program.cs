@@ -82,6 +82,7 @@ app.Configure(config =>
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
   config.AddExample(new[] { "accumulatedCost", "--input", "costs.json", "--chart", "treemap" });
+  config.AddExample(new[] { "accumulatedCost", "--demo" });
   
   config.SetExceptionHandler((ex, resolver) =>
   {

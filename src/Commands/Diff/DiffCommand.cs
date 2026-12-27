@@ -19,8 +19,23 @@ public class DiffCommand : AsyncCommand<DiffSettings>
 
     public override ValidationResult Validate(CommandContext context, DiffSettings settings)
     {
-        if (settings.Input != null)
-            return OfflineData.ValidateSource(context, settings, ref _costRetriever);
+        if (settings.Input != null || settings.Demo)
+        {
+            var sourceResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
+            if (!sourceResult.Successful) return sourceResult;
+
+            if (settings.HasFileParams)
+                return ValidationResult.Error("Use either --demo or --compare-from and --compare-to, not both.");
+
+            // Without dates, compare the last 30 days with the days before.
+            if (settings.SourceFrom == null && settings.SourceTo == null)
+            {
+                settings.To ??= settings.GetToDate();
+                settings.From ??= settings.To.Value.AddDays(-29);
+                settings.SourceTo = settings.From.Value.AddDays(-1);
+                settings.SourceFrom = settings.SourceTo.Value.AddDays(settings.From.Value.DayNumber - settings.To.Value.DayNumber);
+            }
+        }
 
         // Automatically set timeframe to Custom if both from and to dates are provided
         settings.ApplyAutoTimeframe();

@@ -11,7 +11,7 @@ using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands;
 
-/// <summary>Lets commands run without Azure, with the output of an earlier run (--input).</summary>
+/// <summary>Lets commands run without Azure, with the output of an earlier run (--input) or invented data (--demo).</summary>
 public static class OfflineData
 {
     private static readonly string[] ScopeOptions =
@@ -41,17 +41,50 @@ public static class OfflineData
     }
 
     /// <summary>
-    /// Decides where the costs come from. With --input, replaces the retriever, so nothing needs Azure.
+    /// Decides where the costs come from. With --input or --demo, replaces the retriever, so nothing needs Azure.
     /// Otherwise, makes sure that there is a subscription.
     /// </summary>
     public static ValidationResult ValidateSource(CommandContext context, CostSettings settings, ref ICostRetriever retriever)
     {
         if (settings.Input != null)
-            return ValidateInput(context, settings, ref retriever);
+            return settings.Demo
+                ? ValidationResult.Error("Use either --input or --demo, not both.")
+                : ValidateInput(context, settings, ref retriever);
+
+        if (settings.Demo)
+            return ValidateDemo(context, settings, ref retriever);
 
         return CommandHelpers.ValidateAndResolveSubscription(
             settings.Subscription, settings.GetScope.IsSubscriptionBased,
             id => settings.Subscription = id);
+    }
+
+    private static ValidationResult ValidateDemo(CommandContext context, CostSettings settings, ref ICostRetriever retriever)
+    {
+        if (FindOption(context, ScopeOptions) is { } option)
+            return ValidationResult.Error($"{option} cannot be used with --demo, as the demo data has its own subscription.");
+
+        if (settings.Filter.FirstOrDefault(f => !f.Contains('=')) is { } filter)
+            return ValidationResult.Error($"The filter '{filter}' is not valid. Use Name=Value, for example ResourceGroupName=rg-webshop-prod.");
+
+        var dimension = settings switch
+        {
+            DailyCostSettings daily => daily.Dimension,
+            DetectAnomalySettings anomalies => anomalies.Dimension,
+            _ => null
+        };
+        if (dimension != null && !DemoCostRetriever.DimensionNames.Contains(dimension, StringComparer.OrdinalIgnoreCase))
+            return ValidationResult.Error($"The demo data has no dimension {dimension}. Use one of: {string.Join(", ", DemoCostRetriever.DimensionNames)}.");
+
+        // Do not show a real subscription from the config file next to the demo data.
+        settings.Subscription = DemoCostRetriever.SubscriptionId;
+        settings.ResourceGroup = settings.BillingAccountId = settings.EnrollmentAccountId = null;
+        retriever = new DemoCostRetriever(DateOnly.FromDateTime(DateTime.UtcNow));
+
+        // Not on the standard output, as that can be JSON or CSV.
+        if (!settings.Quiet)
+            Console.Error.WriteLine("Demo data: the resources and costs are invented, and Azure is not used.");
+        return ValidationResult.Success();
     }
 
     private static ValidationResult ValidateInput(CommandContext context, CostSettings settings, ref ICostRetriever retriever)
