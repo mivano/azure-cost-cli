@@ -31,6 +31,7 @@ internal static class CommandRunner
         app.Configure(config =>
         {
             config.PropagateExceptions();
+            config.UseStrictParsing();
             config.AddCommand<AccumulatedCostCommand>("accumulatedCost");
             config.AddCommand<DailyCostCommand>("dailyCosts");
             config.AddCommand<CostByResourceCommand>("costByResource");

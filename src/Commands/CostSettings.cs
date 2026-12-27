@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands;
@@ -48,11 +49,11 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public TimeframeType Timeframe { get; set; } = TimeframeType.BillingMonthToDate;
     
     [CommandOption("--from")]
-    [Description("The start date to use for the costs. Defaults to the first day of the previous month.")]
+    [Description("The start date to use for the costs. With only --to, defaults to the first day of the previous month.")]
     public DateOnly? From { get; set; }
     
     [CommandOption("--to")]
-    [Description("The end date to use for the costs. Defaults to the current date.")]
+    [Description("The end date to use for the costs. With only --from, defaults to the current date.")]
     public DateOnly? To { get; set; }
     
     [CommandOption("--others-cutoff")]
@@ -105,17 +106,26 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]
-    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Not set by default.")]
+    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource and costByTag. Not set by default.")]
     public double? FailIfOver { get; set; }
+
+    /// <summary>Whether the command has a total to check with --fail-if-over.</summary>
+    protected virtual bool SupportsFailIfOver => false;
+
+    public override ValidationResult Validate() =>
+        FailIfOver.HasValue && !SupportsFailIfOver
+            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource or costByTag. " +
+                                     "To check changes in the costs, use the threshold commands.")
+            : ValidationResult.Success();
     
     /// <summary>
-    /// Automatically sets the timeframe to Custom if both From and To dates are explicitly provided.
+    /// Automatically sets the timeframe to Custom if a From or To date is explicitly provided.
     /// This should be called during validation before using the Timeframe property.
     /// </summary>
     public void ApplyAutoTimeframe()
     {
-        // If both from and to are explicitly set, automatically use Custom timeframe
-        if (From.HasValue && To.HasValue && Timeframe != TimeframeType.Custom)
+        // The other date gets its default, see GetFromDate and GetToDate
+        if ((From.HasValue || To.HasValue) && Timeframe != TimeframeType.Custom)
         {
             Timeframe = TimeframeType.Custom;
         }

@@ -5,6 +5,8 @@ namespace AzureCostCli.Commands.DailyCost;
 
 public class DailyCostSettings : CostSettings
 {
+    protected override bool SupportsFailIfOver => true;
+
     [CommandOption("--dimension")]
     [Description("The grouping to use. E.g. ResourceGroupName, Meter, ResourceLocation, etc. Defaults to ResourceGroupName.")]
     [DefaultValue("ResourceGroupName")]

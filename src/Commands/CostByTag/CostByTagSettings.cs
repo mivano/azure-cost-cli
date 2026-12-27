@@ -5,6 +5,8 @@ namespace AzureCostCli.Commands.CostByTag;
 
 public class CostByTagSettings : CostSettings
 {
+    protected override bool SupportsFailIfOver => true;
+
     
     [CommandOption("--tag <TAG>", isRequired: true)]
     [Description("The tags to return, for example: Cost Center or Owner. You can specify multiple tags by using the --tag option multiple times.")]

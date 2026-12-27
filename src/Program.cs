@@ -71,6 +71,8 @@ app.Configure(config =>
 {
   config.SetApplicationName("azure-cost");
   config.SetApplicationVersion(typeof(CommandHelpers).Assembly.GetName().Version!.ToString(3));
+  // Without this, a mistyped option has no effect and no message.
+  config.UseStrictParsing();
   config.SetInterceptor(new ConfigFileInterceptor());
 
   config.AddExample(new[] { "accumulatedCost", "-s", "00000000-0000-0000-0000-000000000000" });

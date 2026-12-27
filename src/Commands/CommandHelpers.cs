@@ -62,7 +62,9 @@ public static class CommandHelpers
         {
             if (settings.GetFromDate() > settings.GetToDate())
             {
-                return ValidationResult.Error("The from date must be before the to date.");
+                return ValidationResult.Error("The from date must be before the to date." +
+                    (settings.From == null ? $" Without --from, it is {settings.GetFromDate():yyyy-MM-dd}." : "") +
+                    (settings.To == null ? " Without --to, it is today." : ""));
             }
         }
 

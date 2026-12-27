@@ -22,7 +22,11 @@ namespace AzureCostCli.OutputFormatters;
 
 public class JsonOutputFormatter : BaseOutputFormatter
 {
-    public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails)
+    public override Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails) =>
+        WriteAccumulatedCost(settings, accumulatedCostDetails,
+            accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost));
+
+    private static Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
     {
         var output = new
         {
@@ -31,11 +35,11 @@ public class JsonOutputFormatter : BaseOutputFormatter
                 todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
                 yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)))
+                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)))
+                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
+                totalCostInTimeframe = total
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),
             forecastedCosts = accumulatedCostDetails.ForecastedCosts.OrderByDescending(a => a.Date)
@@ -201,38 +205,31 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
             })
         .ToList();
 
-    var byServiceNameCostsDiff = accumulatedCostSource.ByServiceNameCosts
-        .Join(accumulatedCostTarget.ByServiceNameCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-      ;
-
-    var byLocationCostsDiff = accumulatedCostSource.ByLocationCosts
-        .Join(accumulatedCostTarget.ByLocationCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-        ;
-
-    var byResourceGroupCostsDiff = accumulatedCostSource.ByResourceGroupCosts
-        .Join(accumulatedCostTarget.ByResourceGroupCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-        ;
-
     var diffResult = new AccumulatedCostDetails(null, null,
         costDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
         forecastedCostsDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
-        byServiceNameCostsDiff.Where(a=>a.Cost!=0).ToList(),
-        byLocationCostsDiff.Where(a=>a.Cost!=0).ToList(),
-        byResourceGroupCostsDiff.Where(a=>a.Cost!=0).ToList(),
+        GetChanges(accumulatedCostSource.ByServiceNameCosts, accumulatedCostTarget.ByServiceNameCosts),
+        GetChanges(accumulatedCostSource.ByLocationCosts, accumulatedCostTarget.ByLocationCosts),
+        GetChanges(accumulatedCostSource.ByResourceGroupCosts, accumulatedCostTarget.ByResourceGroupCosts),
         null
     );
 
-    return WriteAccumulatedCost(new AccumulatedCostSettings{ UseUSD = settings.UseUSD, Output = settings.Output}, diffResult);
+    // The costs per day only contain days that are in both periods, so these do not add up to the total.
+    double GetTotal(AccumulatedCostDetails details) => details.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
+
+    return WriteAccumulatedCost(
+        new AccumulatedCostSettings { UseUSD = settings.UseUSD, Output = settings.Output, Query = settings.Query },
+        diffResult, GetTotal(accumulatedCostTarget) - GetTotal(accumulatedCostSource));
 }
+
+    /// <summary>Returns the change of each item, including items that are in one of the periods only.</summary>
+    private static List<CostNamedItem> GetChanges(IEnumerable<CostNamedItem> source, IEnumerable<CostNamedItem> target) =>
+        source.Select(item => item with { Cost = -item.Cost, CostUsd = -item.CostUsd })
+            .Concat(target)
+            .GroupBy(item => item.ItemName)
+            .Select(group => new CostNamedItem(group.Key, group.Sum(i => i.Cost), group.Sum(i => i.CostUsd), group.First().Currency))
+            .Where(item => item.Cost != 0 || item.CostUsd != 0)
+            .ToList();
 
     private static void WriteJson(ICostSettings settings, object items)
     {

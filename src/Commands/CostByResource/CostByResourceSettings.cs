@@ -6,6 +6,8 @@ namespace AzureCostCli.Commands.CostByResource;
 
 public class CostByResourceSettings : CostSettings
 {
+    protected override bool SupportsFailIfOver => true;
+
     private static readonly string[] ValidSortValues = ["cost", "cost-asc", "name", "resource-group", "resource-type", "location"];
 
     [CommandOption("--exclude-meter-details")]
