@@ -165,6 +165,44 @@ public class TreemapTests
             System.Text.RegularExpressions.Regex.Match(output, $@"48;2;([\d;]+)m{label}").Groups[1].Value;
     }
 
+    [Theory]
+    [InlineData(100, 16)]
+    [InlineData(60, 10)]
+    [InlineData(30, 8)]
+    [InlineData(16, 5)]
+    public void Detail_IsShownForEveryBox(int width, int height)
+    {
+        var treemap = new Treemap
+        {
+            Height = height,
+            DescribeOthers = items => (new Color(1, 2, 3), $"sum{items.Count}")
+        };
+        treemap.Items.AddRange(ManyValues.Select((v, i) => new TreemapItem($"Item {i}", v, Detail: $"<{i}>")));
+
+        var output = Render(treemap, width);
+
+        var (boxes, _) = treemap.Layout(treemap.Items, width, height);
+        boxes.ShouldAllBe(b => output.Contains(b.Item.Detail!));
+        boxes.Count.ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public void ChangeScale_HasReadableText_OnEveryColor()
+    {
+        foreach (var change in new[] { -1, -0.3, -0.1, 0, 0.1, 0.3, 1 })
+        {
+            var background = ChangeScale.GetColor(change);
+            var (a, b) = (Luminance(background), Luminance(ChartText.GetReadableForeground(background)));
+            ((Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05)).ShouldBeGreaterThan(4.5, $"{change}");
+        }
+
+        static double Luminance(Color color)
+        {
+            double Linear(byte c) => c / 255.0 <= 0.04045 ? c / 255.0 / 12.92 : Math.Pow((c / 255.0 + 0.055) / 1.055, 2.4);
+            return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        }
+    }
+
     [Fact]
     public async Task AccumulatedCost_WithTreemap_ShowsCostsAndMentionsCredits()
     {

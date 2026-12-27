@@ -115,6 +115,51 @@ internal static class ChartColors
     public static readonly Style Bold = new(decoration: Decoration.Bold);
 }
 
+/// <summary>
+/// Colors for a change: blue for a decrease, gray for about the same, and red for an increase. Red and blue stay apart
+/// for people with color vision deficiency. The steps are equally large on both sides, and visible on dark and light terminals.
+/// </summary>
+internal static class ChangeScale
+{
+    // The color is based on the percentage, and is at its strongest from 50%. Without a cap, one item that grew
+    // tenfold would make all other changes look gray. A cap of 100% would leave blue pale, as costs that fall
+    // by 100% have no box. The size of the box keeps a large percentage of a small amount modest.
+    private static readonly double[] Thresholds = [0.05, 0.25, 0.5];
+
+    private static readonly Color[] Decreases = [new(110, 134, 171), new(66, 120, 196), new(10, 92, 205)];
+    private static readonly Color[] Increases = [new(175, 121, 117), new(193, 86, 83), new(205, 28, 45)];
+
+    public static readonly Color Same = new(150, 150, 150);
+
+    /// <summary>Returns the color for a change, where 0.1 is an increase of 10%.</summary>
+    public static Color GetColor(double change)
+    {
+        var level = Thresholds.Count(t => Math.Abs(change) >= t);
+        return level == 0 ? Same : (change < 0 ? Decreases : Increases)[level - 1];
+    }
+
+    /// <summary>The text in every cell is the change from which its color is used.</summary>
+    public static IRenderable GetLegend(int maxWidth, IReadOnlyCapabilities capabilities)
+    {
+        if (!capabilities.Ansi || capabilities.ColorSystem == ColorSystem.NoColors)
+            return new Text("Size: costs in the target period. Text: change since the source.", ChartColors.Dim);
+
+        var legend = new Paragraph().Append("Lower ", ChartColors.Dim);
+        foreach (var change in Thresholds.Reverse().Select(t => -t).Append(0).Concat(Thresholds))
+        {
+            var color = GetColor(change);
+            legend.Append(change == 0 ? " same " : $" {change.ToString("+0%;-0%", CultureInfo.CurrentCulture)} ",
+                new Style(ChartText.GetReadableForeground(color), color));
+        }
+
+        legend.Append(" Higher", ChartColors.Dim);
+        // With 16 colors, the shades cannot be told apart.
+        return legend.Length <= maxWidth && capabilities.ColorSystem >= ColorSystem.EightBit
+            ? legend
+            : new Text("Blue: lower, gray: about the same, red: higher.", ChartColors.Dim);
+    }
+}
+
 /// <summary>Shades of one color for a heatmap, from low to high.</summary>
 internal static class ColorScale
 {

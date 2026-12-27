@@ -6,7 +6,7 @@ namespace AzureCostCli.Commands.Diff;
 public class DiffSettings : CostSettings
 {
     [CommandOption("--chart <CHART>")]
-    [Description("The chart to use in the Console output (Table, Waterfall). Ignored for other output formats. Defaults to Table.")]
+    [Description("The chart to use in the Console output (Table, Waterfall, Treemap). Ignored for other output formats. Defaults to Table.")]
     [DefaultValue(DiffChart.Table)]
     public DiffChart Chart { get; set; } = DiffChart.Table;
 
@@ -40,5 +40,6 @@ public class DiffSettings : CostSettings
 public enum DiffChart
 {
     Table,
-    Waterfall
+    Waterfall,
+    Treemap
 }

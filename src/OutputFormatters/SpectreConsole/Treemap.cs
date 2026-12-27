@@ -14,7 +14,11 @@ namespace AzureCostCli.OutputFormatters.SpectreConsole;
 /// <param name="Children">
 /// The parts of the item, drawn inside its box when there is room. Their values should add up to the value of the item.
 /// </param>
-public sealed record TreemapItem(string Label, double Value, Color? Color = null, IReadOnlyList<TreemapItem>? Children = null);
+/// <param name="Detail">
+/// An extra text to show next to the value, as plain text. The box always has room for it: items for which it does
+/// not fit are combined with the other small items. Only a chart with a single box can be too small for it.
+/// </param>
+public sealed record TreemapItem(string Label, double Value, Color? Color = null, IReadOnlyList<TreemapItem>? Children = null, string? Detail = null);
 
 /// <summary>
 /// A renderable treemap: every item is a box, and the area of the box is proportional to its value.
@@ -67,6 +71,12 @@ public sealed class Treemap : Renderable
 
     /// <summary>Gets or sets the background color of the box that combines the smallest items.</summary>
     public Color OthersColor { get; set; } = new(82, 81, 78);
+
+    /// <summary>
+    /// Gets or sets a function that returns the color and the detail for the box that combines the given items.
+    /// Without it, that box has the <see cref="OthersColor"/> and no detail.
+    /// </summary>
+    public Func<IReadOnlyList<TreemapItem>, (Color Color, string? Detail)>? DescribeOthers { get; set; }
 
     /// <summary>Gets or sets the formatter for values. It returns plain text, not markup.</summary>
     public Func<double, string> ValueFormatter { get; set; } = value => value.ToString("N2", CultureInfo.CurrentCulture);
@@ -152,15 +162,21 @@ public sealed class Treemap : Renderable
     {
         var boxes = Squarify(items, width, height);
         result = items.Zip(boxes).ToList();
-        return boxes.All(b => b.Width >= MinimumBoxWidth && b.Height >= 1);
+        return result.All(r => r.Item2.Width >= MinimumBoxWidth && r.Item2.Height >= 1 && HasRoomForDetail(r.Item1, r.Item2));
     }
 
-    private TreemapItem? Combine(IReadOnlyList<TreemapItem> items) => items.Count switch
+    // A detail needs a line below the label, and the box has a border on both sides.
+    private static bool HasRoomForDetail(TreemapItem item, Box box) =>
+        item.Detail == null || (box.Height >= 2 && box.Width - 2 >= ChartText.GetWidth(item.Detail));
+
+    private TreemapItem? Combine(IReadOnlyList<TreemapItem> items)
     {
-        0 => null,
-        1 => items[0],
-        _ => new TreemapItem(OthersLabel, items.Sum(i => i.Value), OthersColor)
-    };
+        if (items.Count <= 1)
+            return items.FirstOrDefault();
+
+        var (color, detail) = DescribeOthers?.Invoke(items) ?? (OthersColor, null);
+        return new TreemapItem(OthersLabel, items.Sum(i => i.Value), color, Detail: detail);
+    }
 
     /// <summary>
     /// The squarified treemap algorithm (Bruls, Huizing and Van Wijk): fills the shortest side row by row,
@@ -266,7 +282,7 @@ public sealed class Treemap : Renderable
 
         // Low boxes only get borders on the sides, to keep room for the label.
         var hasSides = box.Width >= 3;
-        var hasTopAndBottom = hasSides && box.Height >= 3;
+        var hasTopAndBottom = hasSides && box.Height >= (item.Detail == null ? 3 : 4);
         if (hasSides)
             canvas.DrawBorder(box, borderStyle, hasTopAndBottom, BoxBorder.Square.GetSafeBorder(!unicode));
 
@@ -277,6 +293,16 @@ public sealed class Treemap : Renderable
 
         // Numbers are left out when they do not fit, as a shortened number is misleading.
         var details = GetDetails(item, total).Where(d => ChartText.GetWidth(d) <= width).ToList();
+        if (item.Detail != null && details.Count > 1)
+        {
+            // Put everything on one line when possible. Otherwise the detail goes first, as the size already shows the value.
+            var joined = string.Join("  ", details);
+            if (ChartText.GetWidth(joined) <= width)
+                details = [joined];
+            else if (height - 1 < details.Count)
+                details = [item.Detail];
+        }
+
         var labelLines = Wrap(item.Label, width, Math.Max(1, height - details.Count), unicode);
 
         var line = top;
@@ -291,6 +317,8 @@ public sealed class Treemap : Renderable
         yield return ValueFormatter(item.Value);
         if (ShowPercentage)
             yield return (item.Value / total).ToString("P1", CultureInfo.CurrentCulture);
+        if (item.Detail != null)
+            yield return item.Detail;
     }
 
     /// <summary>Wraps at spaces. The last line is shortened when the text does not fit.</summary>
