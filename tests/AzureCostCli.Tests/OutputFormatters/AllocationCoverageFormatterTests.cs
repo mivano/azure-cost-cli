@@ -111,7 +111,7 @@ public class AllocationCoverageFormatterTests
     }
 
     [Fact]
-    public void MarkdownFormatter_EscapesPipesAndNewlines()
+    public void MarkdownFormatter_EscapesPipesAndNewlinesAndOmitsMessageWhenDataExists()
     {
         var formatter = new MarkdownOutputFormatter();
         var settings = new AllocationCoverageSettings { Output = OutputFormat.Markdown };
@@ -121,8 +121,13 @@ public class AllocationCoverageFormatterTests
         output.ShouldContain("## Allocation Coverage");
         output.ShouldContain(@"cost\|center");
         output.ShouldContain(@"vm[prod]\|01");
-        output.ShouldContain(@"Coverage check summary \| line1 line2 [note]");
+        output.ShouldNotContain("| Message |");
         output.ShouldContain("### Unattributed Spend Breakdown");
+
+        var noDataOutput = CaptureOutput(() => formatter.WriteAllocationCoverage(
+            settings,
+            SampleResult(AllocationCoverageStatus.NoData, null, null)));
+        noDataOutput.ShouldContain(@"| Message | Coverage check summary \| line1 line2 [note] |");
     }
 
     [Fact]
@@ -145,11 +150,13 @@ public class AllocationCoverageFormatterTests
             records.Add(reader.Current.ToDictionary().ToDictionary(k => k.Key, v => v.Value ?? ""));
 
         records.Count.ShouldBe(2);
+        records[0]["Status"].ShouldBe("BelowThreshold");
         records[0]["TagKey"].ShouldBe("(all required tags)");
         records[0]["TotalCoveragePercent"].ShouldBe("60.00");
         records[0]["AttributableCoveragePercent"].ShouldBe("75.00");
         records[0]["MinCoveragePercent"].ShouldBe("85.00");
         records[0]["Message"].ShouldContain("line1\nline2");
+        records[1]["Status"].ShouldBeEmpty();
         records[1]["TagKey"].ShouldBe("cost|center");
         records[1]["Message"].ShouldBeEmpty();
     }
@@ -182,7 +189,59 @@ public class AllocationCoverageFormatterTests
         rows[0][10].ShouldBeEmpty();
         rows[0][11].ShouldBeEmpty();
         rows[0][12].ShouldBe("85.00");
+        rows[1][0].ShouldBeEmpty();
         rows[1][1].ShouldBe("cost|center");
+    }
+
+    [Fact]
+    public void AllFormatters_NearMissPrecision_ShowsUpToFourDecimalsAndKeepsTwoForExact()
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            var result = SampleResult(
+                status: AllocationCoverageStatus.BelowThreshold,
+                totalCoverage: 94.6966,
+                attributableCoverage: 85.0) with
+            {
+                MinCoveragePercent = 94.70
+            };
+
+            var json = CaptureOutput(() => new JsonOutputFormatter()
+                .WriteAllocationCoverage(new AllocationCoverageSettings { Output = OutputFormat.Json }, result));
+            using var doc = JsonDocument.Parse(json);
+            doc.RootElement.GetProperty("TotalCoveragePercent").GetDouble().ShouldBe(94.6966);
+            doc.RootElement.GetProperty("AttributableCoveragePercent").GetDouble().ShouldBe(85.0);
+
+            var text = CaptureOutput(() => new TextOutputFormatter()
+                .WriteAllocationCoverage(new AllocationCoverageSettings { Output = OutputFormat.Text }, result));
+            text.ShouldContain("94.6966%");
+            text.ShouldContain("85.00%");
+            text.ShouldContain("94.70%");
+
+            var markdown = CaptureOutput(() => new MarkdownOutputFormatter()
+                .WriteAllocationCoverage(new AllocationCoverageSettings { Output = OutputFormat.Markdown }, result));
+            markdown.ShouldContain("94.6966%");
+            markdown.ShouldContain("85.00%");
+            markdown.ShouldContain("94.70%");
+
+            var csv = CaptureOutput(() => new CsvOutputFormatter()
+                .WriteAllocationCoverage(new AllocationCoverageSettings { Output = OutputFormat.Csv, CsvCulture = CultureInfo.InvariantCulture }, result));
+            csv.ShouldContain("94.6966");
+            csv.ShouldContain("85.00");
+            csv.ShouldContain("94.70");
+
+            var console = CaptureAnsiConsoleOutput(() => new ConsoleOutputFormatter()
+                .WriteAllocationCoverage(new AllocationCoverageSettings { Output = OutputFormat.Console }, result));
+            console.ShouldContain("94.6966%");
+            console.ShouldContain("85.00%");
+            console.ShouldContain("94.70%");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Fact]
@@ -195,16 +254,20 @@ public class AllocationCoverageFormatterTests
         {
             await formatter.WriteAllocationCoverage(settings, SampleResult());
             await formatter.WriteAllocationCoverage(settings, SampleResult(AllocationCoverageStatus.Pass, 100.0, 100.0));
-            await formatter.WriteAllocationCoverage(settings, SampleResult(AllocationCoverageStatus.NoData, null, null));
             await formatter.WriteAllocationCoverage(settings, SampleResult(AllocationCoverageStatus.Measured, 50.0, 50.0));
         });
 
         output.ShouldContain("Allocation Coverage Summary");
         output.ShouldContain("BELOW THRESHOLD");
         output.ShouldContain("PASS");
-        output.ShouldContain("NO DATA");
         output.ShouldContain("MEASURED");
+        output.ShouldNotContain("Coverage check summary");
         output.ShouldContain("vm[prod]|01");
+
+        var noDataOutput = CaptureAnsiConsoleOutput(async () =>
+            await formatter.WriteAllocationCoverage(settings, SampleResult(AllocationCoverageStatus.NoData, null, null)));
+        noDataOutput.ShouldContain("NO DATA");
+        noDataOutput.ShouldContain("Coverage check summary");
     }
 
     [Fact]

@@ -1,0 +1,376 @@
+using AzureCostCli.Commands;
+using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.Budgets;
+using AzureCostCli.Commands.CostByResource;
+using AzureCostCli.Commands.DailyCost;
+using AzureCostCli.Commands.DetectAnomaly;
+using AzureCostCli.Commands.Diff;
+using AzureCostCli.CostApi;
+using AzureCostCli.OutputFormatters;
+using Moq;
+using Shouldly;
+using Xunit;
+
+namespace AzureCostCli.Tests.OutputFormatters;
+
+/// <summary>Checks that the optional charts in the console output get the right numbers.</summary>
+[Collection("ConsoleOutputTests")]
+public class ConsoleChartTests
+{
+    private static readonly Guid Subscription = Guid.NewGuid();
+
+    private static Task<string> Capture(Func<ConsoleOutputFormatter, Task> write, DateOnly? today = null)
+    {
+        var time = new Mock<TimeProvider>();
+        time.Setup(t => t.GetUtcNow()).Returns(new DateTimeOffset((today ?? new(2026, 12, 15)).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+        return ConsoleCapture.Run(120, false, () => write(new ConsoleOutputFormatter { TimeProvider = time.Object }));
+    }
+
+    [Fact]
+    public void DefaultCharts_AreTheExistingOutput()
+    {
+        new AccumulatedCostSettings().Chart.ShouldBe(CostChart.Breakdown);
+        new BudgetsSettings().Chart.ShouldBe(BudgetChart.Table);
+        new CostByResourceSettings().Chart.ShouldBe(ResourceChart.Table);
+        new DailyCostSettings().Chart.ShouldBe(DailyCostChart.Bars);
+        new DetectAnomalySettings().Chart.ShouldBe(AnomalyChart.Bars);
+        new DiffSettings().Chart.ShouldBe(DiffChart.Table);
+    }
+
+    // ---- diff ----
+
+    private static CostNamedItem Named(string name, double cost) => new(name, cost, cost * 2, "EUR");
+
+    private static AccumulatedCostDetails Details(params CostNamedItem[] services) => new(null, null,
+        [new CostItem(new DateOnly(2026, 12, 1), 999, 999, "EUR")], [], services, [], [], null);
+
+    [Theory]
+    [InlineData(false, "100.00 EUR", "130.00 EUR", "+30.00 EUR (+30.0")]
+    [InlineData(true, "200.00 USD", "260.00 USD", "+60.00 USD (+30.0")]
+    public async Task Diff_Waterfall_AddsUpToTheItems(bool useUsd, string source, string target, string change)
+    {
+        var output = await Capture(f => f.WriteAccumulatedDiffCost(
+            new DiffSettings { Subscription = Subscription, Chart = DiffChart.Waterfall, UseUSD = useUsd },
+            Details(Named("Kept", 80), Named("Removed", 20)), Details(Named("Kept", 90), Named("New", 40))));
+
+        Line(output, "Source  ").ShouldContain(source);
+        Line(output, "Target  ").ShouldContain(target);
+        Line(output, "New").ShouldContain("+");
+        Line(output, "Removed").ShouldContain("-");
+        Line(output, "Change:").ShouldContain(change);
+    }
+
+    private static Task<string> DiffTreemap(CostNamedItem[] source, CostNamedItem[] target, bool useUsd = false,
+        int cutoff = 10, int width = 120, bool color = false, bool unicode = true) =>
+        ConsoleCapture.Run(width, color, () => new ConsoleOutputFormatter().WriteAccumulatedDiffCost(
+            new DiffSettings { Subscription = Subscription, Chart = DiffChart.Treemap, UseUSD = useUsd, OthersCutoff = cutoff },
+            Details(source), Details(target)), unicode);
+
+    [Theory]
+    [InlineData(false, "90.00 EUR  +12.5%", "40.00 EUR  new", "Removed (-20.00 EUR)", "+30.00 EUR (+30.0")]
+    [InlineData(true, "180.00 USD  +12.5%", "80.00 USD  new", "Removed (-40.00 USD)", "+60.00 USD (+30.0")]
+    public async Task Diff_Treemap_ShowsTheChangeAsText(bool useUsd, string kept, string added, string removed, string change)
+    {
+        var output = await DiffTreemap([Named("Kept", 80), Named("Removed", 20)], [Named("Kept", 90), Named("New", 40)], useUsd);
+
+        output.ShouldContain("Source: 12/01/2026 to 12/01/2026");
+        output.ShouldContain(kept);
+        output.ShouldContain(added);
+        Line(output, "No longer in the target:").ShouldContain(removed);
+        Line(output, "Change:").ShouldContain(change);
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_CalculatesTheChangeOfOthersFromItsItems()
+    {
+        // Others is B, C and D: from 20 to 60. The removed item and the credit are not part of it.
+        var output = await DiffTreemap(
+            [Named("A", 100), Named("B", 15), Named("C", 5), Named("Removed", 500), Named("Credit", -7)],
+            [Named("A", 100), Named("B", 25), Named("C", 20), Named("D", 15), Named("Credit", -9)], cutoff: 2);
+
+        output.ShouldContain("Others");
+        output.ShouldContain("60.00 EUR  +200.0%");
+        output.ShouldContain("100.00 EUR  0.0%");
+        Line(output, "Credits and refunds").ShouldContain("-9.00 EUR (source: -7.00 EUR)");
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_CalculatesTheChangeOfOthers_WhenItIsListedBelowTheChart()
+    {
+        var output = await DiffTreemap([Named("A", 10000), Named("B", 2), Named("C", 2)],
+            [Named("A", 10000), Named("B", 2), Named("C", 1)]);
+
+        output.ShouldContain("+ Others: 3.00 EUR, -25.0%");
+    }
+
+    [Theory]
+    [InlineData(100, 104, "+4.0%", "150;150;150")]
+    [InlineData(100, 96, "-4.0%", "150;150;150")]
+    [InlineData(100, 105, "+5.0%", "175;121;117")]
+    [InlineData(100, 70, "-30.0%", "66;120;196")]
+    [InlineData(100, 40, "-60.0%", "10;92;205")]
+    [InlineData(100, 5000, ">+999%", "205;28;45")]
+    [InlineData(0, 50, "new", "205;28;45")]
+    [InlineData(-10, 50, "+60.00 EUR", "205;28;45")]
+    public async Task Diff_Treemap_ColorsTheBoxByTheChange(double from, double to, string text, string color)
+    {
+        var output = await DiffTreemap([Named("Item", from)], [Named("Item", to)], color: true);
+
+        output.ShouldContain(FormattableString.Invariant($"48;2;{color}m{to:N2} EUR  {text}"));
+        output.ShouldContain("Lower");
+    }
+
+    [Fact]
+    public async Task Diff_Treemap_HandlesEmptyPeriods()
+    {
+        CostNamedItem[] items = [Named("A", 40), Named("B", 30), Named("C", 20), Named("D", 5), Named("E", 5)];
+
+        var noTarget = await DiffTreemap(items, []);
+        noTarget.ShouldContain("There are no costs in the target period");
+        noTarget.ShouldContain("A (-40.00 EUR), B (-30.00 EUR), C (-20.00 EUR), 2 more (-10.00 EUR)");
+        noTarget.ShouldContain("Change: -100.00 EUR (-100.0");
+
+        var noSource = await DiffTreemap([], items);
+        noSource.ShouldContain("40.00 EUR  new");
+        Line(noSource, "Change:").ShouldNotContain("(");
+
+        (await DiffTreemap([], [])).ShouldNotContain("Change:");
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(40)]
+    [InlineData(80)]
+    public async Task Diff_Treemap_FitsNarrowTerminals_WithoutUnicode(int width)
+    {
+        CostNamedItem[] source = [Named("Virtual Machines", 500), Named("Storage", 300), Named("Bandwidth", 80)];
+        CostNamedItem[] target = [Named("Virtual Machines", 700), Named("Storage", 200), Named("Bandwidth", 90)];
+
+        foreach (var color in new[] { false, true })
+        {
+            var output = await DiffTreemap(source, target, width: width, color: color, unicode: false);
+            var plain = System.Text.RegularExpressions.Regex.Replace(output, @"\x1b\[[\d;]*m", "");
+
+            plain.Split('\n').ShouldAllBe(line => line.TrimEnd('\r').Length <= width);
+            if (width < 40)
+                continue; // Spectre.Console shortens the title of the panel with a non-ASCII character.
+
+            // The borders are always box-drawing characters. Everything else is ASCII.
+            plain.Where(c => c is > '\u007F' and < '\u2500' or > '\u257F').ShouldBeEmpty();
+            plain.ShouldContain("+40.0%");
+        }
+    }
+
+    // ---- accumulatedCost ----
+
+    private static BudgetItem Budget(double amount, string grain = "Monthly", double? spend = 100, double? forecast = null,
+        bool hasFilter = false, DateTime? start = null) =>
+        new("My budget", "id", amount, grain, start ?? new DateTime(2025, 1, 1), new DateTime(2027, 12, 31),
+            spend, "EUR", forecast, "EUR", []) { HasFilter = hasFilter };
+
+    private static Task<string> Cumulative(IReadOnlyList<BudgetItem>? budgets, Action<AccumulatedCostSettings>? change = null, int firstDay = 1)
+    {
+        var settings = new AccumulatedCostSettings { Subscription = Subscription, Chart = CostChart.Cumulative };
+        change?.Invoke(settings);
+        CostItem Item(int day, double cost) => new(new DateOnly(2026, 12, day), cost, cost, "EUR");
+        var details = new AccumulatedCostDetails(
+            new Subscription("id", "", [], "sub", "tenant", "My subscription", "Enabled", new SubscriptionPolicies("", "", "")), null,
+            [Item(firstDay, 10), Item(5, 20)], [Item(5, 1000), Item(31, 70)], [], [], [], null) { Budgets = budgets };
+        return Capture(f => f.WriteAccumulatedCost(settings, details));
+    }
+
+    [Fact]
+    public async Task Cumulative_ComparesTheForecastWithTheBudget()
+    {
+        // 10 + 20 actual and 70 forecast. The forecast for a day with actual costs does not count.
+        (await Cumulative([Budget(80)])).ShouldContain("Over budget: The forecast of 100.00 EUR is 20.00 EUR over My budget.");
+        (await Cumulative([Budget(150)])).ShouldContain("Within budget: The forecast of 100.00 EUR is 50.00 EUR below My budget.");
+    }
+
+    [Fact]
+    public async Task Cumulative_LeavesOutBudgetsThatCoverOtherCosts()
+    {
+        const string none = "No budget covers exactly the same costs and period";
+        (await Cumulative([Budget(80, "Annually")])).ShouldContain(none);
+        (await Cumulative([Budget(80, "BillingMonth")], s => s.Timeframe = TimeframeType.MonthToDate)).ShouldContain(none);
+        (await Cumulative([Budget(80, "BillingMonth")], firstDay: 3)).ShouldContain(none);
+        (await Cumulative([Budget(80, hasFilter: true)])).ShouldContain(none);
+        (await Cumulative([Budget(80)], s => s.UseUSD = true)).ShouldContain(none);
+        (await Cumulative([Budget(80)], firstDay: 3)).ShouldContain(none);
+        (await Cumulative([Budget(80)], s => s.Filter = ["ResourceGroupName=x"])).ShouldContain("the costs are filtered");
+        (await Cumulative([])).ShouldContain("There are no budgets");
+        (await Cumulative(null)).ShouldContain("could not be retrieved");
+    }
+
+    [Fact]
+    public async Task Cumulative_ComparesBillingMonthBudgets_WithTheBillingMonth() =>
+        (await Cumulative([Budget(80, "BillingMonth")])).ShouldContain("Over budget");
+
+    [Fact]
+    public async Task Cumulative_KnowsThatTheMonthStartedBeforeTheFirstCost() =>
+        (await Cumulative([Budget(80)], s => s.Timeframe = TimeframeType.MonthToDate, firstDay: 3)).ShouldContain("Over budget");
+
+    // ---- budgets ----
+
+    [Theory]
+    [InlineData("Monthly", 1, "2026-12-01", "2026-12-31")]
+    [InlineData("Quarterly", 4, "2026-10-01", "2026-12-31")]
+    [InlineData("Annually", 1, "2026-01-01", "2026-12-31")]
+    [InlineData("Quarterly", 2, null, null)]
+    [InlineData("Annually", 4, null, null)]
+    [InlineData("BillingMonth", 1, null, null)]
+    public void BudgetPeriod_IsOnlyUsedWhenItIsKnown(string grain, int startMonth, string? from, string? to)
+    {
+        var period = ChartData.GetBudgetPeriod(Budget(100, grain, start: new DateTime(2025, startMonth, 1)), new DateOnly(2026, 12, 15));
+
+        period.ShouldBe(from == null ? null : (DateOnly.Parse(from), DateOnly.Parse(to!)));
+    }
+
+    [Fact]
+    public void BudgetPeriod_IsUnknown_OutsideTheLifetimeOfTheBudget() =>
+        ChartData.GetBudgetPeriod(Budget(100), new DateOnly(2030, 1, 1)).ShouldBeNull();
+
+    [Fact]
+    public async Task Budgets_Gauge_ComparesWithAnEvenPace()
+    {
+        var settings = new BudgetsSettings { Subscription = Subscription, Chart = BudgetChart.Gauge };
+
+        // 15 of 30 days is half of the budget.
+        var output = await Capture(f => f.WriteBudgets(settings, [Budget(1000, spend: 600, forecast: 1200)]), new DateOnly(2026, 11, 15));
+
+        output.ShouldContain("Spent 600.00 EUR of 1,000.00 EUR (60.0");
+        output.ShouldContain("100.00 EUR ahead of an even pace");
+        output.ShouldContain("▲ Even spending up to today");
+        output.ShouldContain("▲ Budget");
+
+        (await Capture(f => f.WriteBudgets(settings, [Budget(1000, "BillingMonth")]))).ShouldNotContain("pace");
+        (await Capture(f => f.WriteBudgets(settings, [Budget(1000, spend: null)]))).ShouldContain("no spend data yet");
+        (await Capture(f => f.WriteBudgets(settings, []))).ShouldContain("No budgets found");
+    }
+
+    [Fact]
+    public async Task Budgets_Table_FitsInAnOrdinaryTerminal()
+    {
+        var budget = Budget(1000, forecast: 1200) with
+        {
+            Notifications = [new Notification("Actual_GreaterThan_80_Percent", true, "GreaterThan", 80, [], [], [])]
+        };
+
+        var output = await Capture(f => f.WriteBudgets(new BudgetsSettings { Subscription = Subscription }, [budget]));
+
+        output.ShouldContain("100.00 EUR (10.0");
+        Line(output, "Actual_GreaterThan_80_Percent").ShouldContain("80.00");
+        output.Split('\n').ShouldAllBe(line => line.TrimEnd().Length <= 120);
+
+        (await Capture(f => f.WriteBudgets(new BudgetsSettings(), [Budget(1000)]))).ShouldNotContain("Notifications");
+    }
+
+    // ---- dailyCosts ----
+
+    private static readonly CostDailyItem[] Daily =
+    [
+        new(new DateOnly(2026, 11, 1), "steady", 10, 20, "EUR", null),
+        new(new DateOnly(2026, 11, 4), "steady", 10, 20, "EUR", null),
+        new(new DateOnly(2026, 11, 4), "new", 30, 60, "EUR", null),
+        new(new DateOnly(2026, 11, 4), "new", 2, 4, "EUR", null)
+    ];
+
+    [Fact]
+    public async Task DailyCosts_Bars_AreNotBlack()
+    {
+        var output = await ConsoleCapture.Run(120, true, () => new ConsoleOutputFormatter().WriteDailyCost(new DailyCostSettings(), Daily));
+
+        output.ShouldContain("\e[38;5;1m");
+        output.ShouldNotContain("\e[38;5;0m");
+    }
+
+    [Fact]
+    public void FillDays_AddsMissingDays_AndSumsDuplicates() =>
+        ChartData.FillDays(Daily.Select(d => (d.Date, d.Cost)), new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 4))
+            .ShouldBe([10, 0, 0, 42]);
+
+    [Theory]
+    [InlineData(DailyCostChart.Calendar)]
+    [InlineData(DailyCostChart.Heatmap)]
+    [InlineData(DailyCostChart.Sparkline)]
+    public async Task DailyCosts_Charts_CountDaysWithoutCosts(DailyCostChart chart)
+    {
+        var output = await Capture(f => f.WriteDailyCost(new DailyCostSettings { Subscription = Subscription, Chart = chart }, Daily));
+
+        output.ShouldContain("Total 52.00 EUR, 13.00 EUR per day on average. Highest on Wed 4 Nov: 42.00 EUR.");
+    }
+
+    [Fact]
+    public async Task DailyCosts_Sparkline_ShowsTheChange()
+    {
+        var output = await Capture(f => f.WriteDailyCost(new DailyCostSettings { Subscription = Subscription, Chart = DailyCostChart.Sparkline }, Daily));
+
+        Line(output, "steady").ShouldContain("█··█");
+        Line(output, "steady").ShouldContain("0%");
+        Line(output, "new ").ShouldContain("···█");
+        Line(output, "new ").ShouldMatch(@"new\s+│$");
+    }
+
+    [Fact]
+    public async Task DailyCosts_CombinesTheSmallestGroups()
+    {
+        var settings = new DailyCostSettings { Subscription = Subscription, Chart = DailyCostChart.Heatmap, OthersCutoff = 2 };
+        var costs = new[] { 50.0, 5, 3 }.Select((c, i) => new CostDailyItem(new DateOnly(2026, 11, 1), $"g{i}", c, c, "EUR", null));
+
+        Line(await Capture(f => f.WriteDailyCost(settings, costs)), "Others (2)").ShouldContain("8.00 EUR");
+    }
+
+    // ---- detectAnomalies ----
+
+    [Fact]
+    public async Task Anomalies_Sparkline_ReachesTheDetectionDate()
+    {
+        var anomaly = new AnomalyDetectionResult
+        {
+            Name = "group", AnomalyType = AnomalyType.RemovedCost, DetectionDate = new DateOnly(2026, 11, 5), CostDifference = -42, Data = [.. Daily]
+        };
+
+        var output = await Capture(f => f.WriteAnomalyDetectionResults(
+            new DetectAnomalySettings { Subscription = Subscription, Chart = AnomalyChart.Sparkline }, [anomaly]));
+
+        output.ShouldContain("1 Nov ▂··█· ");
+        output.ShouldContain("5 Nov, highest 42.00");
+    }
+
+    // ---- costByResource ----
+
+    private static CostResourceItem Resource(string group, string name, double cost) => new(cost, cost * 2,
+        $"/subscriptions/x/resourceGroups/{group}/providers/p/t/{name}", "type", "EU West", "Usage", group, "Microsoft", "s", "t", "m", [], "EUR");
+
+    private static Task<string> Resources(ResourceChart chart, CostResourceItem[] items, int count, double total, bool useUsd = false) =>
+        Capture(f => f.WriteCostByResource(new CostByResourceSettings { Subscription = Subscription, Chart = chart, UseUSD = useUsd },
+            items, count, total, "EUR"));
+
+    [Fact]
+    public async Task Resources_Charts_MergeTheMetersOfAResource_AndMentionCredits()
+    {
+        CostResourceItem[] items = [Resource("rg1", "small", 20), Resource("rg1", "vm", 50), Resource("rg1", "VM", 30), Resource("rg2", "refund", -5)];
+
+        var pareto = await Resources(ResourceChart.Pareto, items, 3, 95);
+        Line(pareto, "vm ").ShouldContain("80.00 EUR");
+        pareto.ShouldContain("1 of 2 resources make up 80");
+        pareto.ShouldContain("not in the chart: -5.00 EUR");
+
+        var treemap = await Resources(ResourceChart.Treemap, items, 3, 190, useUsd: true);
+        treemap.ShouldContain("rg1: 200.00 USD");
+        treemap.ShouldContain("160.00 USD");
+        treemap.ShouldContain("not in the chart: -10.00 USD");
+    }
+
+    [Fact]
+    public async Task Resources_Pareto_CountsResourcesOutsideTheTop()
+    {
+        var output = await Resources(ResourceChart.Pareto, [Resource("rg", "a", 60), Resource("rg", "b", 20)], 10, 200);
+
+        Line(output, "Others (8)").ShouldContain("120.00 EUR");
+        output.ShouldContain("make up less than 80");
+    }
+
+    private static string Line(string output, string text) =>
+        output.Split('\n').Select(l => l.TrimEnd('\r', ' ')).First(l => l.Contains(text));
+}

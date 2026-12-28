@@ -153,7 +153,7 @@ public class AllocationCoverageTests
         result.AttributableCost.ShouldBe(65);
         (result.TaggedCost + result.UntaggedCost + result.UnattributedCost).ShouldBe(result.TotalBilledCost);
         result.TotalCoveragePercent.ShouldBe(40.0);
-        result.AttributableCoveragePercent.ShouldBe(Math.Round(40.0 / 65.0 * 100.0, 2));
+        result.AttributableCoveragePercent!.Value.ShouldBe(40.0 / 65.0 * 100.0, 1e-12);
 
         var costCenter = result.PerTagCoverage[0];
         costCenter.TagKey.ShouldBe("cost-center");
@@ -169,7 +169,7 @@ public class AllocationCoverageTests
         env.UntaggedCost.ShouldBe(25);
         env.UnattributedCost.ShouldBe(35);
         env.TotalCoveragePercent.ShouldBe(40.0);
-        env.AttributableCoveragePercent.ShouldBe(Math.Round(40.0 / 65.0 * 100.0, 2));
+        env.AttributableCoveragePercent!.Value.ShouldBe(40.0 / 65.0 * 100.0, 1e-12);
     }
 
     [Fact]
@@ -313,8 +313,45 @@ public class AllocationCoverageTests
 
         var result = AllocationCoverageAnalyzer.Analyze(resources, ["cost-center"], minCoveragePercent: 85.0);
 
-        result.TotalCoveragePercent.ShouldBe(85.0);
+        result.TotalCoveragePercent!.Value.ShouldBe(84.996, 1e-9);
         result.Status.ShouldBe(AllocationCoverageStatus.BelowThreshold);
+        result.Message.ShouldContain("84.996% is below minimum 85.00%");
+    }
+
+    [Fact]
+    public void Analyze_ExactCoverageMatchWithFloatingPointError_Passes()
+    {
+        // 29.0 / 100.0 * 100.0 evaluates to 28.999999999999996 in IEEE 754.
+        var resources = new[]
+        {
+            Resource(29, "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-tagged",
+                new Dictionary<string, string> { ["cost-center"] = "cc-1" }),
+            Resource(71, "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-untagged",
+                new Dictionary<string, string>())
+        };
+
+        var result = AllocationCoverageAnalyzer.Analyze(resources, ["cost-center"], minCoveragePercent: 29.0);
+
+        result.Status.ShouldBe(AllocationCoverageStatus.Pass);
+        result.TotalCoveragePercent!.Value.ShouldBe(29.0, 1e-9);
+    }
+
+    [Fact]
+    public void Analyze_NearMiss_PreservesUnroundedPercentAndShowsPrecisionInMessage()
+    {
+        var resources = new[]
+        {
+            Resource(94.6966, "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-tagged",
+                new Dictionary<string, string> { ["cost-center"] = "cc-1" }),
+            Resource(5.3034, "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-untagged",
+                new Dictionary<string, string>())
+        };
+
+        var result = AllocationCoverageAnalyzer.Analyze(resources, ["cost-center"], minCoveragePercent: 94.70);
+
+        result.Status.ShouldBe(AllocationCoverageStatus.BelowThreshold);
+        result.TotalCoveragePercent!.Value.ShouldBe(94.6966, 1e-9);
+        result.Message.ShouldContain("94.6966% is below minimum 94.70%");
     }
 
     [Fact]
@@ -408,14 +445,14 @@ public class AllocationCoverageTests
     }
 
     [Fact]
-    public void Validate_FailBelowWithoutMinCoverage_ReturnsError()
+    public void Validate_FailOnThresholdWithoutMinCoverage_ReturnsError()
     {
         var command = new AllocationCoverageCommand(_mockRetriever.Object);
         var settings = new AllocationCoverageSettings
         {
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
-            FailBelow = true
+            FailOnThreshold = true
         };
 
         var result = ValidateHelper.CallValidate(command, CreateCommandContext(), settings);
@@ -462,7 +499,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center", "env"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             Top = 5
         };
 
@@ -493,7 +530,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             Output = OutputFormat.Text,
             Quiet = true
         };
@@ -520,7 +557,7 @@ public class AllocationCoverageTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_BelowThresholdWithFailBelow_ReturnsExitCode1()
+    public async Task ExecuteAsync_BelowThresholdWithFailOnThreshold_ReturnsExitCode1()
     {
         _mockRetriever
             .Setup(r => r.RetrieveCostForResources(
@@ -539,7 +576,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             Output = OutputFormat.Text,
             Quiet = true
         };
@@ -562,7 +599,7 @@ public class AllocationCoverageTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_EmptyReadWithFailBelow_ReturnsExitCode1AndWarnsOnStderr()
+    public async Task ExecuteAsync_EmptyReadWithFailOnThreshold_ReturnsExitCode1AndWarnsOnStderr()
     {
         _mockRetriever
             .Setup(r => r.RetrieveCostForResources(
@@ -577,7 +614,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             Output = OutputFormat.Json,
             Quiet = true
         };
@@ -621,7 +658,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             Output = OutputFormat.Json,
             Quiet = true
         };
@@ -649,7 +686,7 @@ public class AllocationCoverageTests
             Subscription = Guid.NewGuid(),
             Tags = ["cost-center"],
             MinCoverage = 85,
-            FailBelow = true,
+            FailOnThreshold = true,
             FailIfOver = 50,
             Output = OutputFormat.Text,
             Quiet = true
@@ -675,6 +712,56 @@ public class AllocationCoverageTests
         exitCode.ShouldBe(1);
         output.ToString().ShouldContain("Pass");
         error.ToString().ShouldContain("Cost threshold exceeded");
+    }
+
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(80, 1)]
+    public async Task ExecuteAsync_FailIfOverUsesNetCostIncludingCredits(double limit, int expectedExitCode)
+    {
+        // 120 in charges - 30 in credits = 90 net cost.
+        _mockRetriever
+            .Setup(r => r.RetrieveCostForResources(
+                It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+                It.IsAny<MetricType>(), false, It.IsAny<TimeframeType>(),
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+            .ReturnsAsync(new[]
+            {
+                Resource(120, tags: new Dictionary<string, string> { ["cost-center"] = "eng" }),
+                Resource(-30, tags: new Dictionary<string, string>(), chargeType: "Credit")
+            });
+
+        var command = new AllocationCoverageCommand(_mockRetriever.Object);
+        var settings = new AllocationCoverageSettings
+        {
+            Subscription = Guid.NewGuid(),
+            Tags = ["cost-center"],
+            FailIfOver = limit,
+            Output = OutputFormat.Json,
+            Quiet = true
+        };
+
+        var originalOut = Console.Out;
+        var originalErr = Console.Error;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Console.SetOut(output);
+        Console.SetError(error);
+        int exitCode;
+        try
+        {
+            exitCode = await command.ExecuteAsync(CreateCommandContext(), settings, CancellationToken.None);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalErr);
+        }
+
+        exitCode.ShouldBe(expectedExitCode);
+        using var doc = JsonDocument.Parse(output.ToString());
+        doc.RootElement.GetProperty("TotalBilledCost").GetDouble().ShouldBe(120);
+        doc.RootElement.GetProperty("NetCost").GetDouble().ShouldBe(90);
     }
 
     [Theory]
@@ -719,7 +806,7 @@ public class AllocationCoverageTests
                 "--tag", "cost-center",
                 "--tag", "env",
                 "--min-coverage", "85",
-                "--fail-below",
+                "--fail-on-threshold",
                 "--top", "5",
                 "-s", Guid.NewGuid().ToString(),
                 "-o", "json",
@@ -735,5 +822,75 @@ public class AllocationCoverageTests
         using var doc = JsonDocument.Parse(output.ToString());
         doc.RootElement.GetProperty("Status").GetString().ShouldBe(expectedStatus);
         doc.RootElement.GetProperty("PerTagCoverage").GetArrayLength().ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("100000", 0)]
+    [InlineData("1", 1)]
+    public async Task CommandApp_FailIfOver_IsSupportedWithDemoData(string limit, int expectedExitCode)
+    {
+        var noAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
+
+        var result = await CommandRunner.Run(
+            noAzure,
+            ["allocationCoverage", "--demo", "--tag", "owner", "--fail-if-over", limit, "-o", "json"]);
+
+        result.ExitCode.ShouldBe(expectedExitCode);
+        result.Error.ShouldContain("Demo data:");
+        using var doc = JsonDocument.Parse(result.Output);
+        doc.RootElement.GetProperty("Status").GetString().ShouldBe("Measured");
+    }
+
+    [Fact]
+    public async Task CommandApp_Demo_EvaluatesCoverageWithoutCallingAzure()
+    {
+        var noAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
+
+        var result = await CommandRunner.Run(
+            noAzure,
+            ["allocationCoverage", "--demo", "--tag", "owner", "--min-coverage", "80", "-o", "json"]);
+
+        result.ExitCode.ShouldBe(0);
+        result.Error.ShouldContain("Demo data:");
+        using var doc = JsonDocument.Parse(result.Output);
+        doc.RootElement.GetProperty("TotalBilledCost").GetDouble().ShouldBeGreaterThan(0);
+        doc.RootElement.GetProperty("PerTagCoverage").GetArrayLength().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task CommandApp_Input_ReadsCostByResourceJsonWithoutCallingAzure()
+    {
+        var noAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
+        var expected = await CommandRunner.Run(
+            noAzure,
+            ["allocationCoverage", "--demo", "--tag", "owner", "--min-coverage", "80", "-o", "json", "--quiet"]);
+        var resourceJson = await CommandRunner.Run(
+            noAzure,
+            ["costByResource", "--demo", "-o", "json", "--quiet"]);
+
+        var actual = await CommandRunner.Run(
+            noAzure,
+            ["allocationCoverage", "--input", "-", "--tag", "owner", "--min-coverage", "80", "-o", "json", "--quiet"],
+            resourceJson.Output);
+
+        actual.ExitCode.ShouldBe(0);
+        actual.Output.ShouldBe(expected.Output);
+    }
+
+    [Fact]
+    public async Task CommandApp_Input_RejectsCostByResourceWithoutMeterDetails()
+    {
+        var noAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
+        var resourceJson = await CommandRunner.Run(
+            noAzure,
+            ["costByResource", "--demo", "--exclude-meter-details", "-o", "json", "--quiet"]);
+
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
+            CommandRunner.Run(
+                noAzure,
+                ["allocationCoverage", "--input", "-", "--tag", "owner", "-o", "json", "--quiet"],
+                resourceJson.Output));
+
+        exception.Message.ShouldContain("--exclude-meter-details");
     }
 }

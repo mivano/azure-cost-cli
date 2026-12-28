@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
@@ -16,12 +17,15 @@ using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters.SpectreConsole;
 using Spectre.Console;
 using Spectre.Console.Json;
+using Spectre.Console.Rendering;
 using Columns = Spectre.Console.Columns;
 
 namespace AzureCostCli.OutputFormatters;
 
 public class ConsoleOutputFormatter : BaseOutputFormatter
 {
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,
         AccumulatedCostDetails accumulatedCostDetails)
     {
@@ -49,9 +53,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
         var costYesterday = accumulatedCostDetails.Costs.Where(a => a.Date == todaysDate.AddDays(-1))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastSevenDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-7))
+        var costLastSevenDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-6))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastThirtyDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-30))
+        var costLastThirtyDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-29))
             .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
 
         var totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
@@ -90,6 +94,18 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         table.AddRow(new Markup("[yellow bold]Last 7 days:[/]"), new Money(costLastSevenDays, currency));
         table.AddRow(new Markup("[yellow bold]Last 30 days:[/]"), new Money(costLastThirtyDays, currency));
         table.AddRow(new Markup("[yellow bold]Total in timeframe:[/]"), new Money(totalCostInTimeframe, currency));
+
+        if (settings.Chart is CostChart.Treemap or CostChart.Cumulative)
+        {
+            AnsiConsole.Write(new Rows(
+                new Markup(headerInfo).Centered(),
+                new Panel(table).Header("Azure Costs").Expand().Border(BoxBorder.Rounded)));
+            if (settings.Chart == CostChart.Treemap)
+                WriteTreemaps(settings, accumulatedCostDetails, currency ?? "USD");
+            else
+                ConsoleCharts.WriteCumulative(settings, accumulatedCostDetails, currency ?? "USD");
+            return Task.CompletedTask;
+        }
 
         var accumulatedCostChart = new BarChart()
             .Width(60)
@@ -212,9 +228,53 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         return Task.CompletedTask;
     }
 
+    private static void WriteTreemaps(AccumulatedCostSettings settings, AccumulatedCostDetails details, string currency)
+    {
+        WriteTreemap("By Service name", details.ByServiceNameCosts, 18);
+        WriteTreemap("By Location", details.ByLocationCosts, 10);
+        if (settings.GetScope.IsSubscriptionBased)
+            WriteTreemap("By Resource Group", details.ByResourceGroupCosts, 10);
+        else
+            WriteTreemap("By Subscription", details.BySubscriptionCosts ?? [], 10);
+
+        void WriteTreemap(string title, IEnumerable<CostNamedItem> costs, int height)
+        {
+            var items = costs.Select(c => new TreemapItem(c.ItemName, settings.UseUSD ? c.CostUsd : c.Cost)).ToList();
+            var positiveCount = items.Count(i => i.Value > 0);
+            var rows = new List<IRenderable>();
+
+            if (positiveCount > 0)
+            {
+                var treemap = new Treemap
+                {
+                    // One box says nothing about proportions, so keep it small.
+                    Height = positiveCount == 1 ? 5 : height,
+                    MaxItems = settings.OthersCutoff,
+                    ValueFormatter = value => $"{value:N2} {currency}"
+                };
+                treemap.Items.AddRange(items);
+                rows.Add(treemap);
+            }
+
+            // A box cannot have a negative size, so mention credits separately.
+            var credits = items.Where(i => i.Value < 0).Sum(i => i.Value);
+            if (credits < 0)
+                rows.Add(new Markup($"[dim]Credits and refunds, not in the chart:[/] {credits:N2} {currency.EscapeMarkup()}"));
+
+            if (rows.Count > 0)
+                AnsiConsole.Write(new Panel(new Rows(rows)).Header(title).Expand().Border(BoxBorder.Rounded));
+        }
+    }
+
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
         int totalCount = 0, double totalCost = 0, string currency = "USD")
     {
+        if (settings.Chart != ResourceChart.Table)
+        {
+            ConsoleCharts.WriteResources(settings, resources, totalCount, totalCost, currency);
+            return Task.CompletedTask;
+        }
+
         // When we have meter details, we output the tree, otherwise we output a table
         if (settings.ExcludeMeterDetails == false)
         {
@@ -232,7 +292,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Tags")
                     .AddColumn("Cost", column => column.RightAligned());
 
-                table.AddRow(new Markup("[bold]" + resource.ResourceId.Split('/').Last().EscapeMarkup() + "[/]"),
+                table.AddRow(new Markup("[bold]" + PortalLink.ToMarkup(resource, settings.CostApiAddress) + "[/]"),
                     new Markup(resource.ResourceType.EscapeMarkup()),
                     new Markup(resource.ResourceLocation.EscapeMarkup()),
                     new Markup(resource.ResourceGroupName.EscapeMarkup()),
@@ -282,7 +342,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
             foreach (var resource in resources)
             {
-                table.AddRow(new Markup("[bold]" + resource.ResourceId.Split('/').Last().EscapeMarkup() + "[/]"),
+                table.AddRow(new Markup("[bold]" + PortalLink.ToMarkup(resource, settings.CostApiAddress) + "[/]"),
                     new Markup(resource.ResourceType.EscapeMarkup()),
                     new Markup(resource.ResourceLocation.EscapeMarkup()),
                     new Markup(resource.ResourceGroupName.EscapeMarkup()),
@@ -308,6 +368,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
     public override Task WriteBudgets(BudgetsSettings settings, IEnumerable<BudgetItem> budgets)
     {
+        if (settings.Chart == BudgetChart.Gauge)
+        {
+            ConsoleCharts.WriteGauges(budgets, DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime));
+            return Task.CompletedTask;
+        }
+
         var table = new Table()
                 .RoundedBorder()
                 .Expand()
@@ -319,22 +385,23 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 .AddColumn("Forecast")
                 .AddColumn("Remaining")
                 .AddColumn("Time Grain")
-                .AddColumn("Notifications")
             ;
+
+        // In a table of their own, as they do not fit next to the budgets on most terminals.
+        var notifications = new Table()
+            .RoundedBorder()
+            .Title("Notifications")
+            .AddColumn("Budget")
+            .AddColumn("Name")
+            .AddColumn("State")
+            .AddColumn("Operator")
+            .AddColumn("Threshold");
 
         foreach (var budget in budgets.OrderByDescending(a => a.Name))
         {
-            var notifications = new Table()
-                .RoundedBorder()
-                .Expand()
-                .AddColumn("Name")
-                .AddColumn("State")
-                .AddColumn("Operator")
-                .AddColumn("Threshold");
-
             foreach (var notification in budget.Notifications)
             {
-                notifications.AddRow(new Markup(notification.Name),
+                notifications.AddRow(new Markup(budget.Name.EscapeMarkup()), new Markup(notification.Name.EscapeMarkup()),
                     new Markup(notification.Enabled ? ":check_mark_button: " : ":cross_mark: "),
                     new Markup(notification.Operator), new Markup(notification.Threshold.ToString("N2")));
             }
@@ -356,7 +423,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 var barLength = (int)Math.Clamp(Math.Round(spendPct / 5), 0, 20);
                 var bar = new string('█', barLength) + new string('░', 20 - barLength);
                 var barColor = spendPct >= 100 ? "red" : spendPct >= 80 ? "yellow" : "green";
-                spendText = $"[{barColor}]{bar}[/] {budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
+                spendText = $"[{barColor}]{bar}[/]\n{budget.CurrentSpendAmount.Value:N2} {budget.CurrentSpendCurrency} ({spendPct:N1}%)";
             }
             else
             {
@@ -388,11 +455,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 new Markup(spendText),
                 new Markup(forecastText),
                 new Markup(remainingText),
-                new Markup(budget.TimeGrain),
-                notifications);
+                new Markup(budget.TimeGrain));
         }
 
         AnsiConsole.Write(table);
+        if (notifications.Rows.Count > 0)
+            AnsiConsole.Write(notifications);
 
         return Task.CompletedTask;
     }
@@ -406,6 +474,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
         
+        if (settings.Chart != DailyCostChart.Bars)
+        {
+            ConsoleCharts.WriteDailyCosts(settings, dailyCosts.ToList());
+            return Task.CompletedTask;
+        }
+
         const string othersLabel = "(others)";
 
         var t = new Table();
@@ -421,7 +495,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
 // Keep track of the unique items and their assigned colors
         var colorMap = new Dictionary<string, Color>();
-        var colorCounter = 0;
+        var colorCounter = 1; // 0 is black, which is not visible on a dark background
 
 // List for storing unique items for the legend
         var legendData = new List<IBreakdownChartItem>();
@@ -593,6 +667,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
                     if (subNode != null)
                     {
+                        if (settings.Chart == AnomalyChart.Sparkline)
+                        {
+                            subNode.AddNode(ConsoleCharts.CreateAnomalyTrend(a.Data, a.DetectionDate));
+                            continue;
+                        }
+
                         // Only show the relevant data for the anomaly, so from now until the detection date + a couple of days
                         var relevantDays = a.Data.Where(c =>
                             c.Date >= a.DetectionDate.AddDays(-3) && c.Date <= a.DetectionDate.AddDays(3));
@@ -660,8 +740,10 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
 
-        var tree = new Tree("[green bold]Cost by Tag[/] for [bold]" + settings.Subscription + "[/] between [bold]" +
-                            settings.GetFromDate() + "[/] and [bold]" + settings.GetToDate() + "[/]");
+        // The dates only apply to a custom timeframe.
+        var tree = new Tree("[green bold]Cost by Tag[/]" +
+                            (settings.Subscription != null ? $" for [bold]{settings.Subscription}[/]" : "") +
+                            (settings.Timeframe == TimeframeType.Custom ? $" between [bold]{settings.GetFromDate()}[/] and [bold]{settings.GetToDate()}[/]" : ""));
         AnsiConsole.WriteLine();
 
 
@@ -683,7 +765,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 foreach (var costResourceItem in tagValue.Value.OrderByDescending(a => a.Cost))
                 {
                     table.AddRow(
-                        new Markup(costResourceItem.GetResourceName()),
+                        new Markup(PortalLink.ToMarkup(costResourceItem, settings.CostApiAddress)),
                         new Markup(costResourceItem.ResourceGroupName),
                         new Markup(costResourceItem.ResourceType),
                         new Markup(costResourceItem.ResourceLocation),
@@ -877,6 +959,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
             AccumulatedCostDetails accumulatedCostTarget)
         {
+            if (settings.Chart != DiffChart.Table)
+            {
+                ConsoleCharts.WriteDiff(settings, accumulatedCostSource, accumulatedCostTarget);
+                return Task.CompletedTask;
+            }
+
             var rootTable = new Table();
             rootTable.Border(TableBorder.None);
             rootTable.AddColumn("").Expand();
@@ -1089,15 +1177,16 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         }
 
         summaryTable.AddRow("Total coverage", result.TotalCoveragePercent.HasValue
-            ? $"{result.TotalCoveragePercent.Value:N2}%"
+            ? $"{result.TotalCoveragePercent.Value:0.00##}%"
             : "N/A");
         summaryTable.AddRow("Attributable coverage", result.AttributableCoveragePercent.HasValue
-            ? $"{result.AttributableCoveragePercent.Value:N2}%"
+            ? $"{result.AttributableCoveragePercent.Value:0.00##}%"
             : "N/A");
         if (result.MinCoveragePercent.HasValue)
-            summaryTable.AddRow("Minimum coverage target", $"{result.MinCoveragePercent.Value:N2}%");
+            summaryTable.AddRow("Minimum coverage target", $"{result.MinCoveragePercent.Value:0.00##}%");
 
-        summaryTable.AddRow("Message", result.Message.EscapeMarkup());
+        if (result.Status == AllocationCoverageStatus.NoData)
+            summaryTable.AddRow("Message", result.Message.EscapeMarkup());
         AnsiConsole.Write(summaryTable);
 
         if (result.PerTagCoverage.Count > 0)
@@ -1121,8 +1210,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     Money.FormatMoney(tag.TaggedCost, currency),
                     Money.FormatMoney(tag.UntaggedCost, currency),
                     Money.FormatMoney(tag.UnattributedCost, currency),
-                    tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:N2}%" : "N/A",
-                    tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:N2}%" : "N/A",
+                    tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:0.00##}%" : "N/A",
+                    tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:0.00##}%" : "N/A",
                     tag.UntaggedResourceCount.ToString(CultureInfo.CurrentCulture));
             }
 

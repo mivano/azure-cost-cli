@@ -37,22 +37,17 @@ public class AzurePriceRetriever : IPriceRetriever
         while (url != null)
         {
             var response = await _client.GetAsync(url);
-            if (response.IsSuccessStatusCode)
-            {
-                var content = await response.Content.ReadAsStringAsync();
-                var data = JsonSerializer.Deserialize<PriceData>(content, options);
+            await AzureApiException.ThrowIfFailed(response);
 
-                if (data.Items != null)
-                {
-                    prices.AddRange(data.Items);
-                }
+            var content = await response.Content.ReadAsStringAsync();
+            var data = JsonSerializer.Deserialize<PriceData>(content, options);
 
-                url = data.NextPageLink; // get the next page link
-            }
-            else
+            if (data.Items != null)
             {
-                throw new Exception($"Failed to get data from API. Status code: {response.StatusCode}");
+                prices.AddRange(data.Items);
             }
+
+            url = data.NextPageLink; // get the next page link
         }
 
         return prices;

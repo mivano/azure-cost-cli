@@ -22,7 +22,7 @@ public static class AllocationCoverageAnalyzer
 
         return Analyze(
             resources,
-            settings.GetNormalizedTags(),
+            settings.Tags,
             settings.UseUSD,
             settings.MinCoverage,
             settings.Top);
@@ -266,21 +266,22 @@ public static class AllocationCoverageAnalyzer
             return (AllocationCoverageStatus.NoData, reason);
         }
 
-        // Compare the unrounded coverage ratio so a value like 84.996% cannot round up to pass an 85% gate.
+        // Compare the unrounded coverage ratio so a value like 84.996% cannot round up to pass an 85% gate,
+        // while allowing a tiny tolerance so exact matches like 29/100 * 100 (28.999999999999996) pass.
         var rawCoveragePercent = taggedCost / totalBilledCost * 100.0;
         var inv = CultureInfo.InvariantCulture;
         var attributableText = attributableCoveragePercent.HasValue
-            ? string.Format(inv, "{0:N2}%", attributableCoveragePercent.Value)
+            ? string.Format(inv, "{0:0.00##}%", attributableCoveragePercent.Value)
             : "N/A";
 
         if (minCoveragePercent.HasValue)
         {
-            var passed = rawCoveragePercent >= minCoveragePercent.Value;
+            var passed = rawCoveragePercent >= minCoveragePercent.Value - 1e-9;
             var status = passed ? AllocationCoverageStatus.Pass : AllocationCoverageStatus.BelowThreshold;
             var outcome = passed ? "meets" : "is below";
             var message = string.Format(
                 inv,
-                "Dollar-weighted tag coverage {0:N2}% {1} minimum {2:N2}% (tagged={3:N2} {4}, untagged={5:N2} {4}, unattributed={6:N2} {4}, attributable coverage={7}).",
+                "Dollar-weighted tag coverage {0:0.00##}% {1} minimum {2:0.00##}% (tagged={3:N2} {4}, untagged={5:N2} {4}, unattributed={6:N2} {4}, attributable coverage={7}).",
                 totalCoveragePercent!.Value,
                 outcome,
                 minCoveragePercent.Value,
@@ -294,7 +295,7 @@ public static class AllocationCoverageAnalyzer
 
         var measuredMessage = string.Format(
             inv,
-            "Dollar-weighted tag coverage is {0:N2}% of billed spend (tagged={1:N2} {2}, untagged={3:N2} {2}, unattributed={4:N2} {2}, attributable coverage={5}).",
+            "Dollar-weighted tag coverage is {0:0.00##}% of billed spend (tagged={1:N2} {2}, untagged={3:N2} {2}, unattributed={4:N2} {2}, attributable coverage={5}).",
             totalCoveragePercent!.Value,
             taggedCost,
             currency,
@@ -338,7 +339,7 @@ public static class AllocationCoverageAnalyzer
     }
 
     private static double? ComputePercent(double numerator, double denominator)
-        => denominator > 0 ? Math.Round(numerator / denominator * 100.0, 2) : null;
+        => denominator > 0 ? numerator / denominator * 100.0 : null;
 
     private static string ExtractResourceName(string resourceId)
     {

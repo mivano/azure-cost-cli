@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,8 @@ using System.Text.Json.Serialization;
 using Azure.Core;
 using Azure.Identity;
 using AzureCostCli.Commands;
+using AzureCostCli.Infrastructure;
+using Polly.Timeout;
 using Spectre.Console;
 using Spectre.Console.Json;
 
@@ -14,7 +17,9 @@ namespace AzureCostCli.CostApi;
 public class AzureCostApiRetriever : ICostRetriever
 {
     private readonly HttpClient _client;
+    private readonly TokenCredential _credential;
     private bool _tokenRetrieved;
+    private bool _useSeparateQueries;
 
     public string CostApiAddress { get; set; }
     public TimeSpan HttpTimeout { get; set; } = TimeSpan.FromSeconds(100); // same as the .net core default
@@ -39,9 +44,16 @@ public class AzureCostApiRetriever : ICostRetriever
         // Add more dimension names as needed
     }
 
+    // Use the DefaultAzureCredential, but try the AzureCliCredential first
     public AzureCostApiRetriever(IHttpClientFactory httpClientFactory)
+        : this(httpClientFactory, new ChainedTokenCredential(new AzureCliCredential(), new DefaultAzureCredential()))
+    {
+    }
+
+    internal AzureCostApiRetriever(IHttpClientFactory httpClientFactory, TokenCredential credential)
     {
         _client = httpClientFactory.CreateClient("CostApi");
+        _credential = credential;
     }
 
     /// <summary>
@@ -69,16 +81,11 @@ public class AzureCostApiRetriever : ICostRetriever
         if (_tokenRetrieved)
             return;
 
-        // Get the token by using the DefaultAzureCredential, but try the AzureCliCredential first
-        var tokenCredential = new ChainedTokenCredential(
-            new AzureCliCredential(),
-            new DefaultAzureCredential());
-
         if (includeDebugOutput)
-            AnsiConsole.WriteLine($"Using token credential: {tokenCredential.GetType().Name} to fetch a token.");
+            AnsiConsole.WriteLine($"Using token credential: {_credential.GetType().Name} to fetch a token.");
 
-        var token = await tokenCredential.GetTokenAsync(new TokenRequestContext(new[]
-            { $"{CostApiAddress}.default" }));
+        var token = await _credential.GetTokenAsync(new TokenRequestContext(new[]
+            { $"{CostApiAddress}.default" }), CancellationToken.None);
 
         if (includeDebugOutput)
             AnsiConsole.WriteLine($"Token retrieved and expires at: {token.ExpiresOn}");
@@ -139,59 +146,13 @@ public class AzureCostApiRetriever : ICostRetriever
 
     private async Task<QueryResponse> ExecutePagedCallToCostApi(bool includeDebugOutput, object? payload, Uri uri)
     {
-        await RetrieveToken(includeDebugOutput);
-
-        if (includeDebugOutput)
-        {
-            AnsiConsole.WriteLine($"Retrieving data from {uri} using the following payload:");
-            AnsiConsole.Write(new JsonText(JsonSerializer.Serialize(payload)));
-            AnsiConsole.WriteLine();
-        }
-
-        if (!string.Equals(_client.BaseAddress?.ToString(), CostApiAddress))
-        {
-            _client.BaseAddress = new Uri(CostApiAddress);
-        }
-
-        if (_client.Timeout != HttpTimeout)
-        {
-            _client.Timeout = HttpTimeout;
-        }
-
-        var options = new JsonSerializerOptions
-        {
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        };
-
-        QueryResponse? combinedResponse = new QueryResponse { properties = new Properties { rows = new List<JsonElement>() } };
+        var combinedResponse = new QueryResponse { properties = new Properties { rows = new List<JsonElement>() } };
 
         Uri? nextUri = uri;
 
         while (nextUri != null)
         {
-            var response = payload == null
-                ? await _client.GetAsync(nextUri)
-                : await _client.PostAsJsonAsync(nextUri, payload, options);
-
-            if (includeDebugOutput)
-            {
-                AnsiConsole.WriteLine(
-                    $"Response status code is {response.StatusCode} and got payload size of {response.Content.Headers.ContentLength}");
-                if (!response.IsSuccessStatusCode)
-                {
-                    AnsiConsole.WriteLine($"Response content: {await response.Content.ReadAsStringAsync()}");
-                }
-            }
-
-            response.EnsureSuccessStatusCode();
-
-            QueryResponse? content = await response.Content.ReadFromJsonAsync<QueryResponse>();
-
-            if (content == null)
-            {
-                throw new Exception("Failed to deserialize the response from the API.");
-            }
+            var content = await ExecuteQueryPage(includeDebugOutput, payload, nextUri);
 
             combinedResponse.Combine(content);
 
@@ -200,6 +161,10 @@ public class AzureCostApiRetriever : ICostRetriever
 
         return combinedResponse;
     }
+
+    private async Task<QueryResponse> ExecuteQueryPage(bool includeDebugOutput, object? payload, Uri uri) =>
+        await ExecuteTypedCallToCostApi<QueryResponse>(includeDebugOutput, payload, uri)
+        ?? throw new Exception("Failed to deserialize the response from the API.");
 
     private async Task<T?> ExecuteTypedCallToCostApi<T>(bool includeDebugOutput, object? payload, Uri uri)
         where T : class
@@ -226,20 +191,18 @@ public class AzureCostApiRetriever : ICostRetriever
             _client.BaseAddress = new Uri(CostApiAddress);
         }
 
-        if (_client.Timeout != HttpTimeout)
-        {
-            _client.Timeout = HttpTimeout;
-        }
-
         var options = new JsonSerializerOptions
         {
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
 
-        var response = payload == null
-            ? await _client.GetAsync(uri)
-            : await _client.PostAsJsonAsync(uri, payload, options);
+        using var request = new HttpRequestMessage(payload == null ? HttpMethod.Get : HttpMethod.Post, uri);
+        if (payload != null)
+            request.Content = JsonContent.Create(payload, options: options);
+        request.Options.Set(PollyExtensions.AttemptTimeout, HttpTimeout);
+
+        var response = await _client.SendAsync(request);
 
         if (includeDebugOutput)
         {
@@ -251,7 +214,7 @@ public class AzureCostApiRetriever : ICostRetriever
             }
         }
 
-        response.EnsureSuccessStatusCode();
+        await AzureApiException.ThrowIfFailed(response);
         return response;
     }
 
@@ -539,6 +502,128 @@ public class AzureCostApiRetriever : ICostRetriever
         return items;
     }
 
+    public async Task<CostBreakdown?> TryRetrieveCostBreakdown(bool includeDebugOutput, Scope scope,
+        string[] filter, MetricType metric,
+        TimeframeType timeFrame, DateOnly from, DateOnly to)
+    {
+        // Billing scopes can hold many subscriptions. Microsoft advises fewer groupings there, as such a query can time out.
+        if (_useSeparateQueries || !scope.IsSubscriptionBased)
+            return null;
+
+        var uri = DeterminePath(scope, "/providers/Microsoft.CostManagement/query?api-version=2023-03-01&$top=5000");
+
+        var resolved = ResolveTimeframe(timeFrame, from, to, DateOnly.FromDateTime(DateTime.UtcNow));
+        var payload = new
+        {
+            type = metric.ToString(),
+            timeframe = resolved.TimeFrame.ToString(),
+            timePeriod = resolved.TimeFrame == TimeframeType.Custom
+                ? new
+                {
+                    from = resolved.From.ToString("yyyy-MM-dd"),
+                    to = resolved.To.ToString("yyyy-MM-dd")
+                }
+                : null,
+            dataSet = new
+            {
+                // Without a row for each day, the size does not depend on the length of the period.
+                granularity = "None",
+                aggregation = new
+                {
+                    totalCost = new
+                    {
+                        name = "Cost",
+                        function = "Sum"
+                    },
+                    totalCostUSD = new
+                    {
+                        name = "CostUSD",
+                        function = "Sum"
+                    }
+                },
+                sorting = new[]
+                {
+                    new
+                    {
+                        direction = "Ascending",
+                        name = "UsageDate"
+                    }
+                },
+                grouping = new[] { "ServiceName", "ResourceLocation", "ResourceGroupName", "ChargeType" }
+                    .Select(name => new { type = "Dimension", name })
+                    .ToArray(),
+                filter = GenerateFilters(filter)
+            }
+        };
+
+        CostBreakdown? breakdown = null;
+        try
+        {
+            var content = await ExecuteQueryPage(includeDebugOutput, payload, uri);
+
+            // With more than one page, three small queries are cheaper than all pages of this one.
+            if (string.IsNullOrEmpty(content.properties.nextLink))
+                breakdown = AggregateBreakdown(content.properties.rows);
+        }
+        catch (Exception ex) when (ex is TimeoutRejectedException or HttpRequestException
+                                   {
+                                       StatusCode: HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError
+                                   })
+        {
+            // The query can be too heavy. If something else is wrong, the separate queries report it.
+            if (includeDebugOutput)
+                AnsiConsole.WriteLine($"The combined query failed: {ex.Message}");
+        }
+
+        // The next period, such as in a diff, most likely has the same problem.
+        _useSeparateQueries = breakdown == null;
+
+        if (_useSeparateQueries && includeDebugOutput)
+            AnsiConsole.WriteLine("Using a separate query for service name, location and resource group.");
+
+        return breakdown;
+    }
+
+    /// <summary>
+    /// Adds up the rows (cost, cost in USD, service, location, resource group, charge type, currency) to the same items
+    /// as the separate queries. Returns <c>null</c> when it is not certain that the items would be the same.
+    /// </summary>
+    internal static CostBreakdown? AggregateBreakdown(IReadOnlyCollection<JsonElement> rows)
+    {
+        const int service = 2, location = 3, resourceGroup = 4, chargeType = 5, currency = 6;
+
+        // Azure decides which names are equal. When names only differ in casing, or are both null and empty,
+        // we do not know if it would return them as one item or as several.
+        foreach (var column in new[] { service, location, resourceGroup })
+        {
+            var names = rows.Select(row => row[column]).ToList();
+            if (names.Select(name => name.GetRawText()).Distinct(StringComparer.Ordinal).Count() !=
+                names.Select(name => name.ToString()).Distinct(StringComparer.OrdinalIgnoreCase).Count())
+                return null;
+        }
+
+        return new CostBreakdown(
+            Aggregate(service),
+            Aggregate(location),
+            // The separate query also has a row for each charge type.
+            Aggregate(resourceGroup, chargeType));
+
+        List<CostNamedItem> Aggregate(int nameColumn, int? extraColumn = null) => rows
+            .GroupBy(row => (
+                Name: row[nameColumn].ToString(),
+                Extra: extraColumn == null ? null : row[extraColumn.Value].ToString(),
+                Currency: row[currency].ToString()))
+            // Azure returns the items sorted by name.
+            .OrderBy(group => group.Key.Name, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Extra, StringComparer.Ordinal)
+            .Select(group => new CostNamedItem(
+                group.Key.Name,
+                group.Sum(row => row[0].GetDouble()),
+                group.Sum(row => row[1].GetDouble()),
+                group.Key.Currency))
+            .ToList();
+    }
+
     public async Task<IEnumerable<CostNamedItem>> RetrieveCostBySubscription(bool includeDebugOutput,
        Scope scope, string[] filter, MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to)
@@ -823,6 +908,15 @@ public class AzureCostApiRetriever : ICostRetriever
         }
         catch (Exception ex)
         {
+            // The costs are still useful without a forecast, but do tell when it is missing for a temporary reason
+            if (ex is TimeoutRejectedException or HttpRequestException
+                {
+                    StatusCode: null or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError
+                })
+            {
+                WaitNotifier.Write($"Warning: there is no forecast. {ErrorMessages.Describe(ex)}");
+            }
+
             // Eat exception, we log anyway with the debug output
             if (includeDebugOutput)
             {
@@ -996,25 +1090,30 @@ public class AzureCostApiRetriever : ICostRetriever
 
         if (excludeMeterDetails)
         {
-            // As we do not care about the meter details, we still have the possibility of resources with the same, but having multiple locations like Intercontinental, Unknown and Unassigned
-            // We need to aggregate these resources together and show the total cost for the resource, the resource locations need to be combined as well. So it can become West Europe, Intercontinental
-
-            var aggregatedItems = new List<CostResourceItem>();
-            var groupedItems = items.GroupBy(x => x.ResourceId);
-            foreach (var groupedItem in groupedItems)
-            {
-                var aggregatedItem = new CostResourceItem(groupedItem.Sum(x => x.Cost), groupedItem.Sum(x => x.CostUSD),
-                    groupedItem.Key, groupedItem.First().ResourceType,
-                    string.Join(", ", groupedItem.Select(x => x.ResourceLocation)), groupedItem.First().ChargeType,
-                    groupedItem.First().ResourceGroupName, groupedItem.First().PublisherType, null, null, null,
-                    groupedItem.First().Tags, groupedItem.First().Currency);
-                aggregatedItems.Add(aggregatedItem);
-            }
-
-            return aggregatedItems;
+            return AggregateByResource(items);
         }
 
         return items;
+    }
+
+    internal static List<CostResourceItem> AggregateByResource(IEnumerable<CostResourceItem> items)
+    {
+        // As we do not care about the meter details, we still have the possibility of resources with the same, but having multiple locations like Intercontinental, Unknown and Unassigned
+        // We need to aggregate these resources together and show the total cost for the resource, the resource locations need to be combined as well. So it can become West Europe, Intercontinental
+
+        var aggregatedItems = new List<CostResourceItem>();
+        var groupedItems = items.GroupBy(x => x.ResourceId);
+        foreach (var groupedItem in groupedItems)
+        {
+            var aggregatedItem = new CostResourceItem(groupedItem.Sum(x => x.Cost), groupedItem.Sum(x => x.CostUSD),
+                groupedItem.Key, groupedItem.First().ResourceType,
+                string.Join(", ", groupedItem.Select(x => x.ResourceLocation).Distinct(StringComparer.OrdinalIgnoreCase)), groupedItem.First().ChargeType,
+                groupedItem.First().ResourceGroupName, groupedItem.First().PublisherType, null, null, null,
+                groupedItem.First().Tags, groupedItem.First().Currency);
+            aggregatedItems.Add(aggregatedItem);
+        }
+
+        return aggregatedItems;
     }
 
     public async Task<IEnumerable<UsageDetails>> RetrieveUsageDetails(bool includeDebugOutput,
@@ -1037,7 +1136,7 @@ public class AzureCostApiRetriever : ICostRetriever
             var payload = await ExecuteTypedCallToCostApi<UsageDetailsResponse>(includeDebugOutput, null, uri);
 
             items.AddRange(payload.value);
-            uri = payload.nextLink != null ? new Uri(payload.nextLink, UriKind.Relative) : null;
+            uri = payload.nextLink != null ? new Uri(payload.nextLink, UriKind.RelativeOrAbsolute) : null;
         }
 
         return items;
@@ -1114,7 +1213,11 @@ public class AzureCostApiRetriever : ICostRetriever
             }
 
             var budgetItem = new BudgetItem(name, id, amount, timeGrain, startDate, endDate, currentSpendAmount,
-                currentSpendCurrency, forecastAmount, forecastCurrency, notifications);
+                currentSpendCurrency, forecastAmount, forecastCurrency, notifications)
+            {
+                HasFilter = properties.TryGetProperty("filter", out var filter) &&
+                            filter.ValueKind == JsonValueKind.Object && filter.EnumerateObject().Any()
+            };
             budgetItems.Add(budgetItem);
         }
 

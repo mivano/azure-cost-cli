@@ -19,7 +19,7 @@ public class AzureRegionsRetriever: IRegionsRetriever
 
         var response = await _client.GetAsync(uri);
 
-        response.EnsureSuccessStatusCode();
+        await AzureApiException.ThrowIfFailed(response);
 
         var regions  = await response.Content.ReadFromJsonAsync < IReadOnlyCollection<AzureRegion>>();
 

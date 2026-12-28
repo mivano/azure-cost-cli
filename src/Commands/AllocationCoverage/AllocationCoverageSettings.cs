@@ -6,6 +6,8 @@ namespace AzureCostCli.Commands.AllocationCoverage;
 
 public class AllocationCoverageSettings : CostSettings
 {
+    protected override bool SupportsFailIfOver => true;
+
     [CommandOption("--tag")]
     [Description("Required tag key to evaluate for dollar-weighted cost allocation coverage. Repeat --tag for multiple required keys.")]
     public string[] Tags { get; set; } = Array.Empty<string>();
@@ -14,10 +16,10 @@ public class AllocationCoverageSettings : CostSettings
     [Description("Minimum required dollar-weighted coverage percentage (0-100) across all specified tags.")]
     public double? MinCoverage { get; set; }
 
-    [CommandOption("--fail-below")]
+    [CommandOption("--fail-on-threshold")]
     [Description("Return exit code 1 if coverage is below --min-coverage or if no positive billed spend can be evaluated (fail closed). Defaults to false.")]
     [DefaultValue(false)]
-    public bool FailBelow { get; set; }
+    public bool FailOnThreshold { get; set; }
 
     [CommandOption("--top")]
     [Description("Show only the top N untagged resources by spend. Use 0 to show all. Defaults to 10.")]
@@ -34,29 +36,12 @@ public class AllocationCoverageSettings : CostSettings
                                      || MinCoverage.Value > 100))
             return ValidationResult.Error("The --min-coverage value must be between 0 and 100.");
 
-        if (FailBelow && !MinCoverage.HasValue)
-            return ValidationResult.Error("The --fail-below option requires --min-coverage to be specified.");
+        if (FailOnThreshold && !MinCoverage.HasValue)
+            return ValidationResult.Error("The --fail-on-threshold option requires --min-coverage to be specified.");
 
         if (Top < 0)
             return ValidationResult.Error("The --top value must be 0 or greater.");
 
         return ValidationResult.Success();
-    }
-
-    public string[] GetNormalizedTags()
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var normalized = new List<string>();
-        foreach (var tag in Tags)
-        {
-            if (string.IsNullOrWhiteSpace(tag))
-                continue;
-
-            var trimmed = tag.Trim();
-            if (seen.Add(trimmed))
-                normalized.Add(trimmed);
-        }
-
-        return normalized.ToArray();
     }
 }

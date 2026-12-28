@@ -34,9 +34,9 @@ public class TextOutputFormatter : BaseOutputFormatter
                 todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
                 yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)))
+                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)))
+                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
                 totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
             },
@@ -487,8 +487,8 @@ public class TextOutputFormatter : BaseOutputFormatter
 
     public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
     {
-        var totalPct = result.TotalCoveragePercent.HasValue ? $"{result.TotalCoveragePercent.Value:N2}%" : "N/A";
-        var attrPct = result.AttributableCoveragePercent.HasValue ? $"{result.AttributableCoveragePercent.Value:N2}%" : "N/A";
+        var totalPct = result.TotalCoveragePercent.HasValue ? $"{result.TotalCoveragePercent.Value:0.00##}%" : "N/A";
+        var attrPct = result.AttributableCoveragePercent.HasValue ? $"{result.AttributableCoveragePercent.Value:0.00##}%" : "N/A";
 
         Console.WriteLine($"Allocation Coverage: {result.Status}");
         Console.WriteLine($"  {result.Message}");
@@ -506,7 +506,7 @@ public class TextOutputFormatter : BaseOutputFormatter
         Console.WriteLine($"  Total coverage: {totalPct}");
         Console.WriteLine($"  Attributable coverage: {attrPct}");
         if (result.MinCoveragePercent.HasValue)
-            Console.WriteLine($"  Minimum coverage target: {result.MinCoveragePercent.Value:N2}%");
+            Console.WriteLine($"  Minimum coverage target: {result.MinCoveragePercent.Value:0.00##}%");
 
         if (result.PerTagCoverage.Count > 0)
         {
@@ -514,8 +514,8 @@ public class TextOutputFormatter : BaseOutputFormatter
             Console.WriteLine("Per-Tag Coverage:");
             foreach (var tag in result.PerTagCoverage)
             {
-                var tagTotalPct = tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:N2}%" : "N/A";
-                var tagAttrPct = tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:N2}%" : "N/A";
+                var tagTotalPct = tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:0.00##}%" : "N/A";
+                var tagAttrPct = tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:0.00##}%" : "N/A";
                 Console.WriteLine(
                     $"  {tag.TagKey}: total={tagTotalPct}, attributable={tagAttrPct}, tagged={tag.TaggedCost:N2} {result.Currency}, untagged={tag.UntaggedCost:N2} {result.Currency} ({tag.UntaggedResourceCount} resources), unattributed={tag.UnattributedCost:N2} {result.Currency}");
             }

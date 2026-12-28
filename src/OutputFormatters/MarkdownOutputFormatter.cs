@@ -37,9 +37,9 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
                 todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
                 yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
                     .Sum(a =>settings.UseUSD ? a.CostUsd :a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)))
+                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)))
+                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
                 totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
             },
@@ -341,8 +341,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -392,8 +391,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -430,8 +428,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         if (settings.SkipHeader == false)
         {
             Console.WriteLine();
-            Console.WriteLine(
-                $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} for subscription with id `{settings.Subscription}`</sup>");
+            Console.WriteLine(GetFooter(settings.Subscription));
         }
 
         return Task.CompletedTask;
@@ -678,8 +675,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
 
     public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
     {
-        var totalPct = result.TotalCoveragePercent.HasValue ? $"{result.TotalCoveragePercent.Value:N2}%" : "N/A";
-        var attrPct = result.AttributableCoveragePercent.HasValue ? $"{result.AttributableCoveragePercent.Value:N2}%" : "N/A";
+        var totalPct = result.TotalCoveragePercent.HasValue ? $"{result.TotalCoveragePercent.Value:0.00##}%" : "N/A";
+        var attrPct = result.AttributableCoveragePercent.HasValue ? $"{result.AttributableCoveragePercent.Value:0.00##}%" : "N/A";
 
         Console.WriteLine("## Allocation Coverage");
         Console.WriteLine();
@@ -701,8 +698,9 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         Console.WriteLine($"| Total coverage | {totalPct} |");
         Console.WriteLine($"| Attributable coverage | {attrPct} |");
         if (result.MinCoveragePercent.HasValue)
-            Console.WriteLine($"| Minimum coverage target | {result.MinCoveragePercent.Value:N2}% |");
-        Console.WriteLine($"| Message | {EscapeMarkdownCell(result.Message)} |");
+            Console.WriteLine($"| Minimum coverage target | {result.MinCoveragePercent.Value:0.00##}% |");
+        if (result.Status == AllocationCoverageStatus.NoData)
+            Console.WriteLine($"| Message | {EscapeMarkdownCell(result.Message)} |");
 
         if (result.PerTagCoverage.Count > 0)
         {
@@ -713,8 +711,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
             Console.WriteLine("|---|---:|---:|---:|---:|---:|---:|");
             foreach (var tag in result.PerTagCoverage)
             {
-                var tagTotalPct = tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:N2}%" : "N/A";
-                var tagAttrPct = tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:N2}%" : "N/A";
+                var tagTotalPct = tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:0.00##}%" : "N/A";
+                var tagAttrPct = tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:0.00##}%" : "N/A";
                 Console.WriteLine(
                     $"| {EscapeMarkdownCell(tag.TagKey)} | {tag.TaggedCost:N2} {EscapeMarkdownCell(result.Currency)} | {tag.UntaggedCost:N2} {EscapeMarkdownCell(result.Currency)} | {tag.UnattributedCost:N2} {EscapeMarkdownCell(result.Currency)} | {tagTotalPct} | {tagAttrPct} | {tag.UntaggedResourceCount} |");
             }
@@ -754,4 +752,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
 
     private static string EscapeMarkdownCell(string value)
         => value.Replace("|", "\\|").Replace("\r\n", " ").Replace("\n", " ");
+
+    // The subscription is unknown for other scopes, and for input files that do not mention it.
+    private static string GetFooter(Guid? subscription) =>
+        $"<sup>Generated at {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}{(subscription == null ? "" : $" for subscription with id `{subscription}`")}</sup>";
 }

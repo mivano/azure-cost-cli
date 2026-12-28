@@ -5,6 +5,11 @@ namespace AzureCostCli.Commands.Diff;
 
 public class DiffSettings : CostSettings
 {
+    [CommandOption("--chart <CHART>")]
+    [Description("The chart to use in the Console output (Table, Waterfall, Treemap). Ignored for other output formats. Defaults to Table.")]
+    [DefaultValue(DiffChart.Table)]
+    public DiffChart Chart { get; set; } = DiffChart.Table;
+
     [CommandOption("--compare-to")]
     [Description("The JSON base file to compare the current costs to.")]
     public string CompareTo { get; set; }
@@ -30,4 +35,11 @@ public class DiffSettings : CostSettings
     /// Whether file-based comparison parameters are provided.
     /// </summary>
     public bool HasFileParams => !string.IsNullOrEmpty(CompareTo) || !string.IsNullOrEmpty(CompareFrom);
+}
+
+public enum DiffChart
+{
+    Table,
+    Waterfall,
+    Treemap
 }

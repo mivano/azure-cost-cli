@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands;
@@ -34,16 +35,25 @@ public class CostSettings : LogCommandSettings, ICostSettings
     [Description("The output format to use. Defaults to Console (Console, Json, JsonC, Text, Markdown, Csv)")]
     public OutputFormat Output { get; set; } = OutputFormat.Console;
     
+    [CommandOption("--input <FILE>")]
+    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag and allocationCoverage that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
+    public string? Input { get; set; }
+
+    [CommandOption("--demo")]
+    [Description("Show invented costs instead of calling Azure, to try the tool without an Azure subscription or login.")]
+    [DefaultValue(false)]
+    public bool Demo { get; set; }
+
     [CommandOption("-t|--timeframe")]
     [Description(  "The timeframe to use for the costs. Defaults to BillingMonthToDate. When set to Custom, specify the from and to dates using the --from and --to options")]
     public TimeframeType Timeframe { get; set; } = TimeframeType.BillingMonthToDate;
     
     [CommandOption("--from")]
-    [Description("The start date to use for the costs. Defaults to the first day of the previous month.")]
+    [Description("The start date to use for the costs. With only --to, defaults to the first day of the previous month.")]
     public DateOnly? From { get; set; }
     
     [CommandOption("--to")]
-    [Description("The end date to use for the costs. Defaults to the current date.")]
+    [Description("The end date to use for the costs. With only --from, defaults to the current date.")]
     public DateOnly? To { get; set; }
     
     [CommandOption("--others-cutoff")]
@@ -92,21 +102,30 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public string PriceApiAddress { get; set; } = "https://prices.azure.com/";
     
     [CommandOption("--httpTimeout <TIMEOUT>")]
-    [Description("Allows overriding the default HTTP timeout in seconds. Defaults to 100 seconds.")]
+    [Description("The time limit in seconds for one attempt of a request. Waiting because Azure limits the number of requests does not count. Defaults to 100 seconds.")]
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]
-    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Not set by default.")]
+    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource, costByTag and allocationCoverage. Not set by default.")]
     public double? FailIfOver { get; set; }
+
+    /// <summary>Whether the command has a total to check with --fail-if-over.</summary>
+    protected virtual bool SupportsFailIfOver => false;
+
+    public override ValidationResult Validate() =>
+        FailIfOver.HasValue && !SupportsFailIfOver
+            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
+                                     "To check changes in the costs, use the threshold commands.")
+            : ValidationResult.Success();
     
     /// <summary>
-    /// Automatically sets the timeframe to Custom if both From and To dates are explicitly provided.
+    /// Automatically sets the timeframe to Custom if a From or To date is explicitly provided.
     /// This should be called during validation before using the Timeframe property.
     /// </summary>
     public void ApplyAutoTimeframe()
     {
-        // If both from and to are explicitly set, automatically use Custom timeframe
-        if (From.HasValue && To.HasValue && Timeframe != TimeframeType.Custom)
+        // The other date gets its default, see GetFromDate and GetToDate
+        if ((From.HasValue || To.HasValue) && Timeframe != TimeframeType.Custom)
         {
             Timeframe = TimeframeType.Custom;
         }

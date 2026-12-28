@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.DetectAnomaly;
 
 public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public DetectAnomalyCommand(ICostRetriever costRetriever)
@@ -17,10 +17,15 @@ public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
 
     public override ValidationResult Validate(CommandContext context, DetectAnomalySettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
+
+        // Early in the month, the default timeframe is too short to have anomalies in the demo data.
+        if (settings is { Demo: true, Timeframe: TimeframeType.BillingMonthToDate, From: null, To: null })
+        {
+            settings.To = settings.GetToDate();
+            settings.From = settings.To.Value.AddDays(-29);
+        }
 
         return CommandHelpers.ValidateTimeframe(settings);
     }

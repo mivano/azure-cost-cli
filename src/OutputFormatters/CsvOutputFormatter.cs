@@ -313,9 +313,9 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 result.UnattributedCost.ToString("F2", culture),
                 result.CreditOrAdjustmentCost.ToString("F2", culture),
                 result.NetCost.ToString("F2", culture),
-                result.TotalCoveragePercent?.ToString("F2", culture) ?? "",
-                result.AttributableCoveragePercent?.ToString("F2", culture) ?? "",
-                result.MinCoveragePercent?.ToString("F2", culture) ?? "",
+                result.TotalCoveragePercent?.ToString("0.00##", culture) ?? "",
+                result.AttributableCoveragePercent?.ToString("0.00##", culture) ?? "",
+                result.MinCoveragePercent?.ToString("0.00##", culture) ?? "",
                 result.UntaggedResourceCount.ToString(culture),
                 result.UnattributedRowCount.ToString(culture),
                 result.Message
@@ -326,7 +326,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
         {
             rows.Add(
             [
-                result.Status.ToString(),
+                "",
                 tag.TagKey,
                 result.Currency,
                 result.TotalBilledCost.ToString("F2", culture),
@@ -336,9 +336,9 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 tag.UnattributedCost.ToString("F2", culture),
                 result.CreditOrAdjustmentCost.ToString("F2", culture),
                 result.NetCost.ToString("F2", culture),
-                tag.TotalCoveragePercent?.ToString("F2", culture) ?? "",
-                tag.AttributableCoveragePercent?.ToString("F2", culture) ?? "",
-                result.MinCoveragePercent?.ToString("F2", culture) ?? "",
+                tag.TotalCoveragePercent?.ToString("0.00##", culture) ?? "",
+                tag.AttributableCoveragePercent?.ToString("0.00##", culture) ?? "",
+                result.MinCoveragePercent?.ToString("0.00##", culture) ?? "",
                 tag.UntaggedResourceCount.ToString(culture),
                 result.UnattributedRowCount.ToString(culture),
                 ""

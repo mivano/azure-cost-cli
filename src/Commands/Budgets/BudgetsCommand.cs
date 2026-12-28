@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.Budgets;
 
 public class BudgetsCommand : AsyncCommand<BudgetsSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public BudgetsCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class BudgetsCommand : AsyncCommand<BudgetsSettings>
 
     public override ValidationResult Validate(CommandContext context, BudgetsSettings settings)
     {
-        return CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        return OfflineData.ValidateSource(context, settings, ref _costRetriever);
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, BudgetsSettings settings, CancellationToken cancellationToken)

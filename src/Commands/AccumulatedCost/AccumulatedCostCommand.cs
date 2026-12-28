@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.AccumulatedCost;
 
 public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public AccumulatedCostCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 
     public override ValidationResult Validate(CommandContext context, AccumulatedCostSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         return CommandHelpers.ValidateTimeframe(settings);
@@ -96,7 +94,8 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                         break;
                 }
 
-                if (forecastStartDate != default)
+                // An input file has the forecast that belongs to its costs, also when that period is in the past by now.
+                if (forecastStartDate != default || settings.Input != null)
                 {
                     DateOnly forecastEndDate = new DateOnly(toDate.Year, toDate.Month,
                         DateTime.DaysInMonth(toDate.Year, toDate.Month));
@@ -118,25 +117,29 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                         settings.GetScope, settings.Filter, settings.Metric, settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
                 }
 
-                ctx.Status = "Fetching cost data by service name...";
-                var byServiceNameCosts = await _costRetriever.RetrieveCostByServiceName(settings.Debug,
-                    settings.GetScope, settings.Filter, settings.Metric, settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
+                var breakdown = await _costRetriever.RetrieveBreakdown(settings, settings.Timeframe,
+                    settings.GetFromDate(), settings.GetToDate(), status => ctx.Status = status);
 
-                ctx.Status = "Fetching cost data by location...";
-                var byLocationCosts = await _costRetriever.RetrieveCostByLocation(settings.Debug, settings.GetScope,
-                    settings.Filter,
-                    settings.Metric,
-                    settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
+                IReadOnlyList<BudgetItem>? budgets = null;
+                // Only this chart needs them. The JSON output includes them as well, to draw the chart later with --input.
+                if (settings.Chart == CostChart.Cumulative &&
+                    settings.Output is (OutputFormat.Console or OutputFormat.Json or OutputFormat.Jsonc))
+                {
+                    ctx.Status = "Fetching budgets...";
+                    try
+                    {
+                        budgets = (await _costRetriever.RetrieveBudgets(settings.Debug, settings.GetScope)).ToList();
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // The costs are still useful without the budgets, and the chart mentions that they are missing.
+                        if (settings.Debug)
+                            AnsiConsole.WriteLine($"Could not retrieve the budgets: {e.Message}");
+                    }
+                }
 
-                ctx.Status = "Fetching cost data by resource group...";
-                var byResourceGroupCosts = await _costRetriever.RetrieveCostByResourceGroup(settings.Debug,
-                    settings.GetScope,
-                    settings.Filter,
-                    settings.Metric,
-                    settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
-
-                accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, byServiceNameCosts,
-                    byLocationCosts, byResourceGroupCosts, bySubscriptionCosts);
+                accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
+                    breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts) { Budgets = budgets };
 
             });
 

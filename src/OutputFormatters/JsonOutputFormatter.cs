@@ -17,12 +17,17 @@ using AzureCostCli.CostApi;
 using DevLab.JmesPath;
 using Spectre.Console;
 using Spectre.Console.Json;
+using Spectre.Console.Rendering;
 
 namespace AzureCostCli.OutputFormatters;
 
 public class JsonOutputFormatter : BaseOutputFormatter
 {
-    public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails)
+    public override Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails) =>
+        WriteAccumulatedCost(settings, accumulatedCostDetails,
+            accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost));
+
+    private static Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
     {
         var output = new
         {
@@ -31,11 +36,11 @@ public class JsonOutputFormatter : BaseOutputFormatter
                 todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
                 yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)))
+                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)))
+                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
                     .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
+                totalCostInTimeframe = total
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),
             forecastedCosts = accumulatedCostDetails.ForecastedCosts.OrderByDescending(a => a.Date)
@@ -45,12 +50,39 @@ public class JsonOutputFormatter : BaseOutputFormatter
             ByLocation = accumulatedCostDetails.ByLocationCosts.OrderByDescending(a => a.Cost)
                 .Select(a => new { Location = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
             ByResourceGroup = accumulatedCostDetails.ByResourceGroupCosts.OrderByDescending(a => a.Cost)
-                .Select(a => new { ResourceGroup = a.ItemName, a.Cost, a.Currency, a.CostUsd })
+                .Select(a => new { ResourceGroup = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
+            // The rest is needed to show the same costs again with --input. There is no subscription for a diff.
+            BySubscription = accumulatedCostDetails.BySubscriptionCosts?.OrderByDescending(a => a.Cost)
+                .Select(a => new { Subscription = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
+            subscription = accumulatedCostDetails.Subscription is { } subscription
+                ? new { subscription.subscriptionId, subscription.displayName }
+                : null,
+            query = accumulatedCostDetails.Subscription != null ? GetQuery(settings) : null,
+            // Leave out the notifications, as these contain contact details.
+            budgets = accumulatedCostDetails.Budgets?.Select(b => b with { Notifications = null! })
         };
 
         WriteJson(settings, output);
         
         return Task.CompletedTask;
+    }
+
+    private static object GetQuery(AccumulatedCostSettings settings)
+    {
+        // The dates are only used for a custom timeframe.
+        var isCustom = settings.Timeframe == TimeframeType.Custom;
+        return new
+        {
+            subscription = settings.Subscription == Guid.Empty ? null : settings.Subscription,
+            resourceGroup = settings.ResourceGroup,
+            billingAccount = settings.BillingAccountId,
+            enrollmentAccount = settings.EnrollmentAccountId,
+            timeframe = settings.Timeframe.ToString(),
+            from = isCustom ? settings.GetFromDate() : (DateOnly?)null,
+            to = isCustom ? settings.GetToDate() : (DateOnly?)null,
+            filter = settings.Filter,
+            metric = settings.Metric.ToString()
+        };
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
@@ -79,6 +111,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
                         .Select(a => new
                         {
                             Date = a.Key,
+                            settings.Dimension,
                             Items = a.Select(b => new { b.Name, b.Cost, b.Currency, b.CostUsd})
                         });
             WriteJson(settings, output);
@@ -90,6 +123,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
             .Select(a => new
             {
                 Date = a.Key,
+                settings.Dimension,
                 Items = a.Select(b => new { b.Name, b.Cost, b.Currency, b.CostUsd, b.Tags})
             });
             WriteJson(settings, output);
@@ -178,38 +212,31 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
             })
         .ToList();
 
-    var byServiceNameCostsDiff = accumulatedCostSource.ByServiceNameCosts
-        .Join(accumulatedCostTarget.ByServiceNameCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-      ;
-
-    var byLocationCostsDiff = accumulatedCostSource.ByLocationCosts
-        .Join(accumulatedCostTarget.ByLocationCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-        ;
-
-    var byResourceGroupCostsDiff = accumulatedCostSource.ByResourceGroupCosts
-        .Join(accumulatedCostTarget.ByResourceGroupCosts,
-            source => source.ItemName,
-            target => target.ItemName,
-            (source, target) => (source with { Cost = target.Cost - source.Cost, CostUsd = target.CostUsd - source.CostUsd }))
-        ;
-
     var diffResult = new AccumulatedCostDetails(null, null,
         costDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
         forecastedCostsDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
-        byServiceNameCostsDiff.Where(a=>a.Cost!=0).ToList(),
-        byLocationCostsDiff.Where(a=>a.Cost!=0).ToList(),
-        byResourceGroupCostsDiff.Where(a=>a.Cost!=0).ToList(),
+        GetChanges(accumulatedCostSource.ByServiceNameCosts, accumulatedCostTarget.ByServiceNameCosts),
+        GetChanges(accumulatedCostSource.ByLocationCosts, accumulatedCostTarget.ByLocationCosts),
+        GetChanges(accumulatedCostSource.ByResourceGroupCosts, accumulatedCostTarget.ByResourceGroupCosts),
         null
     );
 
-    return WriteAccumulatedCost(new AccumulatedCostSettings{ UseUSD = settings.UseUSD, Output = settings.Output}, diffResult);
+    // The costs per day only contain days that are in both periods, so these do not add up to the total.
+    double GetTotal(AccumulatedCostDetails details) => details.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
+
+    return WriteAccumulatedCost(
+        new AccumulatedCostSettings { UseUSD = settings.UseUSD, Output = settings.Output, Query = settings.Query },
+        diffResult, GetTotal(accumulatedCostTarget) - GetTotal(accumulatedCostSource));
 }
+
+    /// <summary>Returns the change of each item, including items that are in one of the periods only.</summary>
+    private static List<CostNamedItem> GetChanges(IEnumerable<CostNamedItem> source, IEnumerable<CostNamedItem> target) =>
+        source.Select(item => item with { Cost = -item.Cost, CostUsd = -item.CostUsd })
+            .Concat(target)
+            .GroupBy(item => item.ItemName)
+            .Select(group => new CostNamedItem(group.Key, group.Sum(i => i.Cost), group.Sum(i => i.CostUsd), group.First().Currency))
+            .Where(item => item.Cost != 0 || item.CostUsd != 0)
+            .ToList();
 
     private static void WriteJson(ICostSettings settings, object items)
     {
@@ -231,8 +258,8 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                 Console.Write(json);
                 break;
             case OutputFormat.Jsonc:
-                AnsiConsole.Write(
-                    new JsonText(json)
+                AnsiConsole.Write(new UnwrappedRenderable(
+                    new JsonText(json) { Indentation = "  " } // Same indentation as the Json output
                         .BracesColor(Color.Red)
                         .BracketColor(Color.Green)
                         .ColonColor(Color.Blue)
@@ -240,11 +267,21 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                         .StringColor(Color.Green)
                         .NumberColor(Color.Blue)
                         .BooleanColor(Color.Red)
-                        .NullColor(Color.Green));
+                        .NullColor(Color.Green)));
                 break;
             default:
                 throw new ArgumentException($"JsonOutputFormatter does not support output format: {settings.Output}");
         }
+    }
+
+    /// <summary>
+    /// Renders its content without wrapping at the console width. Wrapping would insert line breaks
+    /// inside JSON string values, which makes the output invalid JSON.
+    /// </summary>
+    private sealed class UnwrappedRenderable(IRenderable inner) : Renderable
+    {
+        protected override IEnumerable<Segment> Render(RenderOptions options, int maxWidth)
+            => inner.Render(options, int.MaxValue);
     }
 
     

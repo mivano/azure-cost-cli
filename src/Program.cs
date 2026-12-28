@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using AzureCostCli.Commands;
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
 using AzureCostCli.Commands.AccumulatedCost;
@@ -34,21 +35,21 @@ registrations.AddHttpClient("CostApi", client =>
 {
   client.BaseAddress = new Uri("https://management.azure.com/");
   client.DefaultRequestHeaders.Add("Accept", "application/json");
-}).AddPolicyHandler(PollyExtensions.GetRetryAfterPolicy());
+}).AddRetryAfterPolicy();
 
 // And one for the price API
 registrations.AddHttpClient("PriceApi", client =>
 {
   client.BaseAddress = new Uri("https://prices.azure.com/");
   client.DefaultRequestHeaders.Add("Accept", "application/json");
-}).AddPolicyHandler(PollyExtensions.GetRetryAfterPolicy());
+}).AddRetryAfterPolicy();
 
 registrations.AddHttpClient("RegionsApi", client =>
 {
   client.BaseAddress = new Uri("https://datacenters.microsoft.com/");
   client.DefaultRequestHeaders.Add("Accept", "application/json");
   client.DefaultRequestHeaders.Add("User-Agent", "azure-cost-cli");
-}).AddPolicyHandler(PollyPolicyExtensions.GetRetryAfterPolicy());
+}).AddRetryAfterPolicy();
 
 
 registrations.AddTransient<ICostRetriever, AzureCostApiRetriever>();
@@ -70,25 +71,26 @@ app.SetDefaultCommand<AccumulatedCostCommand>();
 app.Configure(config =>
 {
   config.SetApplicationName("azure-cost");
+  config.SetApplicationVersion(typeof(CommandHelpers).Assembly.GetName().Version!.ToString(3));
+  // Without this, a mistyped option has no effect and no message.
+  config.UseStrictParsing();
   config.SetInterceptor(new ConfigFileInterceptor());
 
   config.AddExample(new[] { "accumulatedCost", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "accumulatedCost", "-o", "json" });
+  config.AddExample(new[] { "accumulatedCost", "--chart", "treemap" });
   config.AddExample(new[] { "costByResource", "-s", "00000000-0000-0000-0000-000000000000", "-o", "text" });
   config.AddExample(new[] { "dailyCosts", "--dimension", "MeterCategory" });
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
   config.AddExample(new[] { "allocationCoverage", "--tag", "cost-center", "--tag", "env", "--min-coverage", "85" });
+  config.AddExample(new[] { "accumulatedCost", "--input", "costs.json", "--chart", "treemap" });
+  config.AddExample(new[] { "accumulatedCost", "--demo" });
   
   config.SetExceptionHandler((ex, resolver) =>
   {
-    // CommandRuntimeException wraps validation errors (e.g. ValidationResult.Error).
-    // Print only the message — the stack trace is internal Spectre machinery, not useful to the user.
-    if (ex is Spectre.Console.Cli.CommandRuntimeException)
-      Console.Error.WriteLine($"Error: {ex.Message}");
-    else
-      Console.Error.WriteLine(ex);
+    ErrorMessages.Write(ex, debug: args.Contains("--debug"));
     return -1;
   });
 
@@ -143,4 +145,4 @@ app.Configure(config =>
 });
 
 // Run the application
-return await app.RunAsync(args);
+return await app.RunAsync(OfflineData.PrepareArguments(args));

@@ -7,7 +7,7 @@ namespace AzureCostCli.Commands.AllocationCoverage;
 
 public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings>
 {
-    private readonly ICostRetriever _costRetriever;
+    private ICostRetriever _costRetriever;
     private readonly Dictionary<OutputFormat, BaseOutputFormatter> _outputFormatters = OutputFormatterFactory.Create();
 
     public AllocationCoverageCommand(ICostRetriever costRetriever)
@@ -17,9 +17,7 @@ public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings
 
     public override ValidationResult Validate(CommandContext context, AllocationCoverageSettings settings)
     {
-        var subResult = CommandHelpers.ValidateAndResolveSubscription(
-            settings.Subscription, settings.GetScope.IsSubscriptionBased,
-            id => settings.Subscription = id);
+        var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
         var timeframeResult = CommandHelpers.ValidateTimeframe(settings);
@@ -60,11 +58,11 @@ public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings
             Console.Error.WriteLine($"Allocation coverage warning: {result.Message}");
 
         var costThresholdExitCode = CommandHelpers.CheckCostThreshold(
-            result.TotalBilledCost,
+            result.NetCost,
             settings.FailIfOver,
             result.Currency);
 
-        var coverageFailed = settings.FailBelow
+        var coverageFailed = settings.FailOnThreshold
                              && result.Status is AllocationCoverageStatus.BelowThreshold or AllocationCoverageStatus.NoData;
 
         return costThresholdExitCode != 0 || coverageFailed ? 1 : 0;
