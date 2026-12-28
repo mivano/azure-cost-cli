@@ -377,6 +377,27 @@ public class AllocationCoverageTests
     }
 
     [Fact]
+    public void Analyze_TagAddedMidPeriod_SplitsTaggedAndUntaggedSpendForSameResource()
+    {
+        var vm1 = "/subscriptions/sub1/resourceGroups/rg1/providers/Microsoft.Compute/virtualMachines/vm-1";
+        var resources = new[]
+        {
+            Resource(40, vm1, tags: new Dictionary<string, string>(), resourceGroup: "rg1"),
+            Resource(60, vm1, tags: new Dictionary<string, string> { ["owner"] = "team-a" }, resourceGroup: "rg1")
+        };
+
+        var result = AllocationCoverageAnalyzer.Analyze(resources, ["owner"]);
+
+        result.TotalBilledCost.ShouldBe(100);
+        result.TaggedCost.ShouldBe(60);
+        result.UntaggedCost.ShouldBe(40);
+        result.TotalCoveragePercent!.Value.ShouldBe(60.0, 1e-9);
+        var topUntagged = result.TopUntaggedResources.ShouldHaveSingleItem();
+        topUntagged.ResourceName.ShouldBe("vm-1");
+        topUntagged.UntaggedCost.ShouldBe(40);
+    }
+
+    [Fact]
     public void Analyze_UseUsd_UsesCostUsdAndSetsCurrencyToUsd()
     {
         var resources = new[]
@@ -642,6 +663,54 @@ public class AllocationCoverageTests
         error.ToString().ShouldContain("fail-closed");
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ExecuteAsync_EmptyReadWithQuietAndWithoutFailOnThreshold_SuppressesStderrWarning(
+        bool quiet, bool expectsStderrWarning)
+    {
+        _mockRetriever
+            .Setup(r => r.RetrieveCostForResources(
+                It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+                It.IsAny<MetricType>(), false, It.IsAny<TimeframeType>(),
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+            .ReturnsAsync(Array.Empty<CostResourceItem>());
+
+        var command = new AllocationCoverageCommand(_mockRetriever.Object);
+        var settings = new AllocationCoverageSettings
+        {
+            Subscription = Guid.NewGuid(),
+            Tags = ["cost-center"],
+            MinCoverage = 85,
+            FailOnThreshold = false,
+            Output = OutputFormat.Json,
+            Quiet = quiet
+        };
+
+        var originalOut = Console.Out;
+        var originalErr = Console.Error;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Console.SetOut(output);
+        Console.SetError(error);
+        int exitCode;
+        try
+        {
+            exitCode = await command.ExecuteAsync(CreateCommandContext(), settings, CancellationToken.None);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalErr);
+        }
+
+        exitCode.ShouldBe(0);
+        if (expectsStderrWarning)
+            error.ToString().ShouldContain("Allocation coverage warning");
+        else
+            error.ToString().ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task ExecuteAsync_ApiFailure_PropagatesExceptionToFailClosed()
     {
@@ -892,5 +961,34 @@ public class AllocationCoverageTests
                 resourceJson.Output));
 
         exception.Message.ShouldContain("--exclude-meter-details");
+    }
+
+    [Fact]
+    public async Task CommandApp_InvalidMinCoverageWithDemo_FailsBeforePrintingDemoNotice()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(new Mock<ICostRetriever>(MockBehavior.Strict).Object);
+        var app = new CommandApp(new TypeRegistrar(services));
+        app.Configure(config =>
+        {
+            config.PropagateExceptions();
+            config.AddCommand<AllocationCoverageCommand>("allocationCoverage");
+        });
+
+        var originalErr = Console.Error;
+        using var error = new StringWriter();
+        Console.SetError(error);
+        try
+        {
+            var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
+                app.RunAsync(["allocationCoverage", "--demo", "--tag", "owner", "--min-coverage", "150"]));
+
+            exception.Message.ShouldContain("--min-coverage");
+            error.ToString().ShouldNotContain("Demo data:");
+        }
+        finally
+        {
+            Console.SetError(originalErr);
+        }
     }
 }

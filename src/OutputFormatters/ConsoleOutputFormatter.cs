@@ -1232,7 +1232,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             foreach (var resource in result.TopUntaggedResources)
             {
                 untaggedTable.AddRow(
-                    resource.ResourceName.EscapeMarkup(),
+                    PortalLink.ToMarkup(resource.ResourceName, resource.ResourceId, settings.CostApiAddress),
                     resource.ResourceGroupName.EscapeMarkup(),
                     string.Join(", ", resource.MissingTags).EscapeMarkup(),
                     Money.FormatMoney(resource.UntaggedCost, currency));

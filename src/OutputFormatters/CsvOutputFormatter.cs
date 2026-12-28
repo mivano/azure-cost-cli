@@ -330,7 +330,7 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 tag.TagKey,
                 result.Currency,
                 result.TotalBilledCost.ToString("F2", culture),
-                result.AttributableCost.ToString("F2", culture),
+                (tag.TaggedCost + tag.UntaggedCost).ToString("F2", culture),
                 tag.TaggedCost.ToString("F2", culture),
                 tag.UntaggedCost.ToString("F2", culture),
                 tag.UnattributedCost.ToString("F2", culture),

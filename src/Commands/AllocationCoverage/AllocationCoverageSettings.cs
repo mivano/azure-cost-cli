@@ -8,11 +8,11 @@ public class AllocationCoverageSettings : CostSettings
 {
     protected override bool SupportsFailIfOver => true;
 
-    [CommandOption("--tag")]
+    [CommandOption("--tag <TAG>", isRequired: true)]
     [Description("Required tag key to evaluate for dollar-weighted cost allocation coverage. Repeat --tag for multiple required keys.")]
     public string[] Tags { get; set; } = Array.Empty<string>();
 
-    [CommandOption("--min-coverage")]
+    [CommandOption("--min-coverage <PERCENT>")]
     [Description("Minimum required dollar-weighted coverage percentage (0-100) across all specified tags.")]
     public double? MinCoverage { get; set; }
 
@@ -21,7 +21,7 @@ public class AllocationCoverageSettings : CostSettings
     [DefaultValue(false)]
     public bool FailOnThreshold { get; set; }
 
-    [CommandOption("--top")]
+    [CommandOption("--top <COUNT>")]
     [Description("Show only the top N untagged resources by spend. Use 0 to show all. Defaults to 10.")]
     [DefaultValue(10)]
     public int Top { get; set; } = 10;

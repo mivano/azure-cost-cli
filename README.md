@@ -155,7 +155,7 @@ For Azure Government or Azure China, set the address of the API, ending with `/`
 | [`accumulatedCost`](#accumulated-cost) | Totals, forecast, and costs per service, location and resource group (default) |
 | [`costByResource`](#cost-by-resource) | Costs per resource |
 | [`costByTag`](#cost-by-tag) | Costs per value of a tag |
-| [`allocationCoverage`](#allocation-coverage) | Dollar-weighted coverage for required tags |
+| [`allocationCoverage`](#allocation-coverage) | Share of the costs that has the required tags |
 | [`dailyCosts`](#daily-costs) | Costs per day |
 | [`detectAnomalies`](#detect-anomalies) | Unexpected changes in the daily costs |
 | [`budgets`](#budgets) | Budgets, spending and forecast |
@@ -230,14 +230,13 @@ Tag: cost-center
 
 ### Allocation Coverage
 
-Checks what share of billed spend carries all required tags, separating untagged resources from unattributed non-resource charges (rows without a `ResourceId` that lack inherited required tags). Uses gross positive billed spend as the denominator so credits cannot mask untagged spend, and reports `NoData` (with `null` percentages) when there is no positive billed spend.
+Checks what share of the costs has all required tags. Costs without a resource ID and without the required tags, such as tax, support or some marketplace charges, are shown separately as unattributed. Credits and refunds are excluded from the coverage percentage so they cannot hide untagged spend. When there are no positive costs, the status is `NoData` instead of 100%.
 
 ```bash
-azure-cost allocationCoverage --tag cost-center --tag env
-azure-cost allocationCoverage --tag cost-center --tag env --min-coverage 85 --fail-on-threshold -o json
+azure-cost allocationCoverage --tag cost-center --tag owner --min-coverage 85 --fail-on-threshold
 ```
 
-Use `--tag` more than once for multiple required keys. With `--fail-on-threshold` (which requires `--min-coverage`), exit code 1 is returned when coverage is below `--min-coverage` or when status is `NoData`. `--top` limits the untagged resources shown (`0` for all, default `10`). Also works with `--demo` and `--input` (using a `costByResource` JSON file made without `--exclude-meter-details`).
+Use `--tag` more than once for more required tags. With `--fail-on-threshold` (which needs `--min-coverage`), the exit code is 1 when coverage is below `--min-coverage` or when the status is `NoData`. `--top` limits the list of untagged resources (`0` shows all, default `10`).
 
 ### Daily Costs
 
@@ -580,8 +579,7 @@ cat costs.json | azure-cost accumulatedCost --input -
 |---------|--------------------------|
 | `accumulatedCost`, `dailyCosts`, `costByResource`, `budgets` | The same command |
 | `detectAnomalies` | `dailyCosts` |
-| `costByTag` | `costByResource`, made without `--exclude-meter-details` |
-| `allocationCoverage` | `costByResource`, made without `--exclude-meter-details` |
+| `costByTag`, `allocationCoverage` | `costByResource`, made without `--exclude-meter-details` |
 | `diff` | `accumulatedCost`, twice, with [`--compare-from` and `--compare-to`](#file-based-comparison) |
 
 ```bash
@@ -625,7 +623,7 @@ azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
 Cost threshold exceeded: 3,986.66 EUR > 500.00 EUR
 ```
 
-To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`.
+To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`. To check tag coverage, use [`allocationCoverage`](#allocation-coverage) with `--min-coverage` and `--fail-on-threshold`.
 
 | Exit code | Meaning |
 |-----------|---------|

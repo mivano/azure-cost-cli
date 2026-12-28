@@ -84,7 +84,7 @@ app.Configure(config =>
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
-  config.AddExample(new[] { "allocationCoverage", "--tag", "cost-center", "--tag", "env", "--min-coverage", "85" });
+  config.AddExample(new[] { "allocationCoverage", "--tag", "cost-center", "--tag", "owner", "--min-coverage", "85" });
   config.AddExample(new[] { "accumulatedCost", "--input", "costs.json", "--chart", "treemap" });
   config.AddExample(new[] { "accumulatedCost", "--demo" });
   

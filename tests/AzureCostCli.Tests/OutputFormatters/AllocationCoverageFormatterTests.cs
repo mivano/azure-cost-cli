@@ -162,6 +162,51 @@ public class AllocationCoverageFormatterTests
     }
 
     [Fact]
+    public void CsvFormatter_PerTagRowUsesTagSpecificAttributableCost()
+    {
+        var formatter = new CsvOutputFormatter();
+        var settings = new AllocationCoverageSettings
+        {
+            Output = OutputFormat.Csv,
+            CsvCulture = CultureInfo.InvariantCulture
+        };
+
+        // Overall attributable cost is 65 (40 tagged + 25 untagged, 35 unattributed),
+        // while cost-center alone has 75 tagged + 25 untagged = 100 attributable.
+        var result = SampleResult() with
+        {
+            TotalBilledCost = 100.0,
+            AttributableCost = 65.0,
+            TaggedCost = 40.0,
+            UntaggedCost = 25.0,
+            UnattributedCost = 35.0,
+            TotalCoveragePercent = 40.0,
+            AttributableCoveragePercent = 40.0 / 65.0 * 100.0,
+            PerTagCoverage =
+            [
+                new TagCoverageSummary("cost-center", 75.0, 25.0, 0.0, 75.0, 75.0, 1),
+                new TagCoverageSummary("env", 40.0, 25.0, 35.0, 40.0, 40.0 / 65.0 * 100.0, 1)
+            ]
+        };
+
+        var output = CaptureOutput(() => formatter.WriteAllocationCoverage(settings, result));
+        using var reader = CsvReader.Create(
+            new StringReader(output),
+            new CsvReaderOptions { Separator = ',' });
+
+        var records = new List<Dictionary<string, string>>();
+        while (reader.Read())
+            records.Add(reader.Current.ToDictionary().ToDictionary(k => k.Key, v => v.Value ?? ""));
+
+        records.Count.ShouldBe(3);
+        records[0]["AttributableCost"].ShouldBe("65.00");
+        records[1]["TagKey"].ShouldBe("cost-center");
+        records[1]["AttributableCost"].ShouldBe("100.00");
+        records[2]["TagKey"].ShouldBe("env");
+        records[2]["AttributableCost"].ShouldBe("65.00");
+    }
+
+    [Fact]
     public void CsvFormatter_NoDataLeavesCoverageBlankAndRespectsSkipHeader()
     {
         var formatter = new CsvOutputFormatter();
@@ -268,6 +313,20 @@ public class AllocationCoverageFormatterTests
             await formatter.WriteAllocationCoverage(settings, SampleResult(AllocationCoverageStatus.NoData, null, null)));
         noDataOutput.ShouldContain("NO DATA");
         noDataOutput.ShouldContain("Coverage check summary");
+    }
+
+    [Fact]
+    public async Task ConsoleFormatter_LinksTopUntaggedResourcesToAzurePortalWhenAnsiEnabled()
+    {
+        var formatter = new ConsoleOutputFormatter();
+        var settings = new AllocationCoverageSettings { Output = OutputFormat.Console };
+
+        var output = await ConsoleCapture.Run(160, color: true,
+            () => formatter.WriteAllocationCoverage(settings, SampleResult(resourceName: "vm-01")),
+            ansi: true);
+
+        output.ShouldContain("https://portal.azure.com/#resource/subscriptions/sub1/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-01");
+        output.ShouldContain("vm-01");
     }
 
     [Fact]

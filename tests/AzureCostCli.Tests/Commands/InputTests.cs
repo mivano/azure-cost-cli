@@ -171,6 +171,7 @@ public class InputTests
     [Theory]
     [InlineData("detectAnomalies", "dailyCosts")]
     [InlineData("costByTag", "costByResource", "--tag", "env")]
+    [InlineData("allocationCoverage", "costByResource", "--tag", "env")]
     public async Task OutputOfAnotherCommand_GivesTheSameResultAsAzure(string command, string source, params string[] options)
     {
         var expected = await CommandRunner.Run(CreateRetriever(), [command, "-s", Subscription, "-o", "csv", .. options]);
@@ -242,6 +243,7 @@ public class InputTests
     [InlineData("costByResource", "budgets")]
     [InlineData("detectAnomalies", "dailyCosts")]
     [InlineData("costByTag", "costByResource", "--tag", "env")]
+    [InlineData("allocationCoverage", "costByResource", "--tag", "env")]
     public async Task OutputOfTheWrongCommand_IsRejected(string source, string command, params string[] sourceOptions)
     {
         var json = await CommandRunner.Run(CreateRetriever(), [source, "-s", Subscription, "-o", "json", .. sourceOptions]);

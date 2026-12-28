@@ -17,13 +17,13 @@ public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings
 
     public override ValidationResult Validate(CommandContext context, AllocationCoverageSettings settings)
     {
+        var settingsResult = settings.ValidateAllocationCoverageSettings();
+        if (!settingsResult.Successful) return settingsResult;
+
         var subResult = OfflineData.ValidateSource(context, settings, ref _costRetriever);
         if (!subResult.Successful) return subResult;
 
-        var timeframeResult = CommandHelpers.ValidateTimeframe(settings);
-        if (!timeframeResult.Successful) return timeframeResult;
-
-        return settings.ValidateAllocationCoverageSettings();
+        return CommandHelpers.ValidateTimeframe(settings);
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, AllocationCoverageSettings settings, CancellationToken cancellationToken)
@@ -54,7 +54,7 @@ public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings
 
         await _outputFormatters[settings.Output].WriteAllocationCoverage(settings, result);
 
-        if (result.Status == AllocationCoverageStatus.NoData)
+        if (result.Status == AllocationCoverageStatus.NoData && (!settings.Quiet || settings.FailOnThreshold))
             Console.Error.WriteLine($"Allocation coverage warning: {result.Message}");
 
         var costThresholdExitCode = CommandHelpers.CheckCostThreshold(
