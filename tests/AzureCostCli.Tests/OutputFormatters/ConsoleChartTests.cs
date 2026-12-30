@@ -1,3 +1,4 @@
+using System.Globalization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Budgets;
@@ -219,11 +220,27 @@ public class ConsoleChartTests
     [InlineData("Quarterly", 2, null, null)]
     [InlineData("Annually", 4, null, null)]
     [InlineData("BillingMonth", 1, null, null)]
-    public void BudgetPeriod_IsOnlyUsedWhenItIsKnown(string grain, int startMonth, string? from, string? to)
+    [InlineData("Monthly", 1, "2026-12-01", "2026-12-31", "fa-IR")]
+    [InlineData("Quarterly", 4, "2026-10-01", "2026-12-31", "fa-IR")]
+    [InlineData("Annually", 1, "2026-01-01", "2026-12-31", "fa-IR")]
+    public void BudgetPeriod_IsOnlyUsedWhenItIsKnown(string grain, int startMonth, string? from, string? to, string? cultureName = null)
     {
-        var period = ChartData.GetBudgetPeriod(Budget(100, grain, start: new DateTime(2025, startMonth, 1)), new DateOnly(2026, 12, 15));
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            if (cultureName != null)
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
 
-        period.ShouldBe(from == null ? null : (DateOnly.Parse(from), DateOnly.Parse(to!)));
+            var period = ChartData.GetBudgetPeriod(Budget(100, grain, start: new DateTime(2025, startMonth, 1)), new DateOnly(2026, 12, 15));
+
+            period.ShouldBe(from == null ? null : (
+                DateOnly.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DateOnly.ParseExact(to!, "yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Fact]
