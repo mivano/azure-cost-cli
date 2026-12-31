@@ -27,18 +27,17 @@ public class JsonOutputFormatter : BaseOutputFormatter
 
     private static Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
     {
-        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs.ToList(), DateTime.UtcNow, settings.UseUSD);
-
         var output = new
         {
             totals = new
             {
-                // The day that "today" refers to: the last day in the data when that is before today.
-                anchorDate = totals.Anchor,
-                todaysCost = totals.Today,
-                yesterdayCost = totals.Yesterday,
-                lastSevenDaysCost = totals.LastSevenDays,
-                lastThirtyDaysCost = totals.LastThirtyDays,
+                todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
+                yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
+                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
+                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
+                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
+                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
+                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
                 totalCostInTimeframe = total
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),

@@ -171,7 +171,7 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. When the data ends before today, for example in a file read with `--input`, they count back from the last day in the data, and `Today` and `Yesterday` show those dates instead. "Last 7 days" and "Last 30 days" include today.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 
@@ -466,7 +466,6 @@ Shortened to one item per list:
 ```json
 {
   "totals": {
-    "anchorDate": "2026-12-31",
     "todaysCost": 137.5762,
     "yesterdayCost": 134.4822,
     "lastSevenDaysCost": 1110.3972,
@@ -583,7 +582,7 @@ azure-cost costByTag --input resources.json --tag owner
 - Options for the request, such as the scope, the period, `--filter`, `--metric` and `--dimension`, belong in the first call. With `--input` they give an error.
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
-- The totals ("Today", "Yesterday", "Last 7 days", "Last 30 days") count back from the last day in the data when that is before today, in every output format. A file that ends on 2 October shows the totals of 2 October, not zeros.
+- "Today" and "Yesterday" count from the day you read the file, not from the day you made it.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.
