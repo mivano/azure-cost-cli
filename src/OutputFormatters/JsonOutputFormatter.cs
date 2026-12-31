@@ -33,6 +33,8 @@ public class JsonOutputFormatter : BaseOutputFormatter
         {
             totals = new
             {
+                // The day that "today" refers to: the last day in the data when that is before today.
+                anchorDate = totals.Anchor,
                 todaysCost = totals.Today,
                 yesterdayCost = totals.Yesterday,
                 lastSevenDaysCost = totals.LastSevenDays,

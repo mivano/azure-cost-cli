@@ -57,6 +57,9 @@ public class CostTotalsTests
     {
         var totals = CostTotals.Calculate(OldCosts(), new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc), useUsd);
 
+        totals.TodayLabel.ShouldBe(Last.ToString("d"));
+        totals.YesterdayLabel.ShouldBe(Last.AddDays(-1).ToString("d"));
+        totals.Anchor.ShouldBe(Last);
         totals.Today.ShouldBe(today);
         totals.Yesterday.ShouldBe(yesterday);
         totals.LastSevenDays.ShouldBe(week);
@@ -70,6 +73,7 @@ public class CostTotalsTests
             new AccumulatedCostSettings { Output = OutputFormat.Json }, Details()));
 
         var totals = JsonDocument.Parse(output).RootElement.GetProperty("totals");
+        totals.GetProperty("anchorDate").GetString().ShouldBe("2020-10-10");
         totals.GetProperty("todaysCost").GetDouble().ShouldBe(5);
         totals.GetProperty("yesterdayCost").GetDouble().ShouldBe(4);
         totals.GetProperty("lastSevenDaysCost").GetDouble().ShouldBe(12);
@@ -82,8 +86,9 @@ public class CostTotalsTests
         var output = await Capture(() => new TextOutputFormatter().WriteAccumulatedCost(
             new AccumulatedCostSettings { Output = OutputFormat.Text }, Details()));
 
-        output.ShouldContain("Today: 5.00 EUR");
-        output.ShouldContain("Yesterday: 4.00 EUR");
+        output.ShouldContain("10/10/2020: 5.00 EUR");
+        output.ShouldContain("10/09/2020: 4.00 EUR");
+        output.ShouldNotContain("Today:");
         output.ShouldContain("Last 7 days: 12.00 EUR");
         output.ShouldContain("Last 30 days: 15.00 EUR");
     }
@@ -94,7 +99,9 @@ public class CostTotalsTests
         var output = await Capture(() => new MarkdownOutputFormatter().WriteAccumulatedCost(
             new AccumulatedCostSettings { Output = OutputFormat.Markdown }, Details()));
 
-        output.ShouldContain("|Yesterday|4.00 EUR|");
+        output.ShouldContain("|10/10/2020|5.00 EUR|");
+        output.ShouldContain("|10/09/2020|4.00 EUR|");
+        output.ShouldNotContain("|Today|");
         output.ShouldContain("|Last 7 days|12.00 EUR|");
         output.ShouldContain("|Last 30 days|15.00 EUR|");
     }
@@ -136,6 +143,11 @@ public class BudgetDateParsingTests
 
         var budgets = (await retriever.RetrieveBudgets(false, Scope.Subscription(FakeAzure.SubscriptionId))).ToList();
 
+        budgets.ForEach(b =>
+        {
+            b.StartDate.Kind.ShouldBe(DateTimeKind.Utc);
+            b.EndDate.Kind.ShouldBe(DateTimeKind.Utc);
+        });
         budgets[0].StartDate.ShouldBe(new DateTime(2026, 1, 1));
         budgets[0].EndDate.ShouldBe(new DateTime(2026, 12, 31));
         budgets[1].StartDate.ShouldBe(new DateTime(2026, 2, 1));
@@ -144,6 +156,33 @@ public class BudgetDateParsingTests
         ChartData.GetBudgetPeriod(budgets[0], new DateOnly(2026, 5, 15)).ShouldBe((new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30)));
         // Not January: the start of an annual budget in February is not read as a January start.
         ChartData.GetBudgetPeriod(budgets[1], new DateOnly(2026, 5, 15)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void NormalizeBudgetDates_FixesDatesWithAnOffsetFromEarlierFiles()
+    {
+        // As read in America/Los_Angeles from "2026-01-01T01:00:00+01:00": local time, a day back.
+        var local = new DateTime(2025, 12, 31, 16, 0, 0, DateTimeKind.Unspecified);
+        var budget = new BudgetItem("b", "/b", 1, "Quarterly", DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
+            local, null, "", null, "", []);
+
+        var result = JsonCostRetriever.NormalizeBudgetDates(budget);
+
+        result.StartDate.ShouldBe(new DateTime(2026, 1, 1));
+        result.StartDate.Kind.ShouldBe(DateTimeKind.Utc);
+        result.EndDate.Kind.ShouldBe(DateTimeKind.Utc);
+    }
+
+    [Fact]
+    public void NormalizeBudgetDates_ConvertsLocalDatesToUtc()
+    {
+        var local = new DateTime(2026, 1, 1, 1, 0, 0, DateTimeKind.Local);
+        var budget = new BudgetItem("b", "/b", 1, "Monthly", local, local, null, "", null, "", []);
+
+        var result = JsonCostRetriever.NormalizeBudgetDates(budget);
+
+        result.StartDate.ShouldBe(local.ToUniversalTime());
+        result.StartDate.Kind.ShouldBe(DateTimeKind.Utc);
     }
 
     [Theory]

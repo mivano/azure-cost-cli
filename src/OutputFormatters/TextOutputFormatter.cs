@@ -46,8 +46,8 @@ public class TextOutputFormatter : BaseOutputFormatter
             $"Azure Cost Overview for {accumulatedCostDetails.Subscription.displayName} from {accumulatedCostDetails.Costs.Min(a => a.Date)} to {accumulatedCostDetails.Costs.Max(a => a.Date)}");
         Console.WriteLine();
         Console.WriteLine("Totals:");
-        Console.WriteLine($"  Today: {output.costs.todaysCost:N2} {currency}");
-        Console.WriteLine($"  Yesterday: {output.costs.yesterdayCost:N2} {currency}");
+        Console.WriteLine($"  {totals.TodayLabel}: {output.costs.todaysCost:N2} {currency}");
+        Console.WriteLine($"  {totals.YesterdayLabel}: {output.costs.yesterdayCost:N2} {currency}");
         Console.WriteLine($"  Last 7 days: {output.costs.lastSevenDaysCost:N2} {currency}");
         Console.WriteLine($"  Last 30 days: {output.costs.lastThirtyDaysCost:N2} {currency}");
         Console.WriteLine($"  Total cost in timeframe: {output.costs.totalCostInTimeframe:N2} {currency}");

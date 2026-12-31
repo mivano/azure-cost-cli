@@ -58,8 +58,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
             Console.WriteLine();
             Console.WriteLine("|Period|Amount|");
             Console.WriteLine("|---|---:|");
-            Console.WriteLine($"|Today|{output.costs.todaysCost:N2} {currency}|");
-            Console.WriteLine($"|Yesterday|{output.costs.yesterdayCost:N2} {currency}|");
+            Console.WriteLine($"|{totals.TodayLabel}|{output.costs.todaysCost:N2} {currency}|");
+            Console.WriteLine($"|{totals.YesterdayLabel}|{output.costs.yesterdayCost:N2} {currency}|");
             Console.WriteLine($"|Last 7 days|{output.costs.lastSevenDaysCost:N2} {currency}|");
             Console.WriteLine($"|Last 30 days|{output.costs.lastThirtyDaysCost:N2} {currency}|");
             Console.WriteLine($"|Total cost in timeframe|{output.costs.totalCostInTimeframe:N2} {currency}|");

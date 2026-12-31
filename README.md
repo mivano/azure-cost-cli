@@ -171,7 +171,7 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. When the data ends before today, for example in a file read with `--input`, they count back from the last day in the data, and `Today` and `Yesterday` show those dates instead. "Last 7 days" and "Last 30 days" include today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 

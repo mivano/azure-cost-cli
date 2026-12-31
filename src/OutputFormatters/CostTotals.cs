@@ -13,11 +13,15 @@ internal static class CostTotals
     public static DateOnly GetAnchor(IReadOnlyCollection<CostItem> costs, DateOnly utcToday) =>
         costs.Count == 0 ? utcToday : DateOnly.FromDayNumber(Math.Min(utcToday.DayNumber, costs.Max(c => c.Date).DayNumber));
 
-    public static CostTotalsResult Calculate(IReadOnlyCollection<CostItem> costs, DateOnly anchor, bool useUsd)
+    public static CostTotalsResult Calculate(IReadOnlyCollection<CostItem> costs, DateOnly anchor, DateOnly utcToday, bool useUsd)
     {
         double Sum(Func<CostItem, bool> filter) => costs.Where(filter).Sum(c => useUsd ? c.CostUsd : c.Cost);
 
+        var anchoredToToday = anchor == utcToday;
         return new CostTotalsResult(
+            anchor,
+            anchoredToToday ? "Today" : anchor.ToString("d"),
+            anchoredToToday ? "Yesterday" : anchor.AddDays(-1).ToString("d"),
             Sum(c => c.Date == anchor),
             Sum(c => c.Date == anchor.AddDays(-1)),
             Sum(c => c.Date >= anchor.AddDays(-6)),
@@ -26,7 +30,7 @@ internal static class CostTotals
 
     /// <summary>Calculates the totals, anchored to the data as described at <see cref="GetAnchor"/>.</summary>
     public static CostTotalsResult Calculate(IReadOnlyCollection<CostItem> costs, DateTime utcNow, bool useUsd) =>
-        Calculate(costs, GetAnchor(costs, DateOnly.FromDateTime(utcNow)), useUsd);
+        Calculate(costs, GetAnchor(costs, DateOnly.FromDateTime(utcNow)), DateOnly.FromDateTime(utcNow), useUsd);
 }
 
-internal readonly record struct CostTotalsResult(double Today, double Yesterday, double LastSevenDays, double LastThirtyDays);
+internal readonly record struct CostTotalsResult(DateOnly Anchor, string TodayLabel, string YesterdayLabel, double Today, double Yesterday, double LastSevenDays, double LastThirtyDays);
