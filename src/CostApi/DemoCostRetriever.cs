@@ -141,7 +141,7 @@ public sealed class DemoCostRetriever(DateOnly today) : ICostRetriever
                 "Microsoft", c.Meter.Service, c.Meter.Tier, c.Meter.Name, GetTags(c.Meter), Currency))
             .ToList();
         return Task.FromResult<IEnumerable<CostResourceItem>>(
-            excludeMeterDetails ? AzureCostApiRetriever.AggregateByResource(items) : items);
+            excludeMeterDetails ? CostResourceAggregator.AggregateByResource(items) : items);
     }
 
     public Task<IEnumerable<CostDailyItem>> RetrieveDailyCost(bool settingsDebug, Scope scope, string[] filter, MetricType metric,

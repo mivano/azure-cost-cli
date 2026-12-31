@@ -77,7 +77,7 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
                 .Select(row => (Row: row, Value: GetTagValue(row, tag)))
                 .Where(x => includeUntagged || x.Value != null)
                 .GroupBy(x => x.Value ?? untaggedGroup, x => x.Row, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, AggregateByResource, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(g => g.Key, CostResourceAggregator.AggregateByResource, StringComparer.OrdinalIgnoreCase);
         }
 
         return resourcesByTag;
@@ -85,36 +85,4 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
 
     private static string? GetTagValue(CostResourceItem row, string tag) =>
         row.Tags?.FirstOrDefault(t => string.Equals(t.Key, tag, StringComparison.OrdinalIgnoreCase)).Value;
-
-    /// <summary>
-    /// Merges the rows of each resource into one item. Rows without a resource ID become one item as well.
-    /// </summary>
-    private static List<CostResourceItem> AggregateByResource(IEnumerable<CostResourceItem> rows) =>
-        rows.GroupBy(row => row.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First() with
-            {
-                Cost = group.Sum(row => row.Cost),
-                CostUSD = group.Sum(row => row.CostUSD),
-                ResourceId = group.Key,
-                ResourceLocation = string.Join(", ",
-                    group.Select(row => row.ResourceLocation).Distinct(StringComparer.OrdinalIgnoreCase)),
-                ServiceName = null,
-                ServiceTier = null,
-                Meter = null,
-                Tags = GetCommonTags(group)
-            })
-            .ToList();
-
-    /// <summary>
-    /// Returns the tags that all rows share, so an item never shows a tag that only holds for part of its cost.
-    /// </summary>
-    private static Dictionary<string, string> GetCommonTags(IEnumerable<CostResourceItem> rows)
-    {
-        var items = rows.ToList();
-
-        return (items[0].Tags ?? [])
-            .Where(tag => items.All(row =>
-                string.Equals(GetTagValue(row, tag.Key), tag.Value, StringComparison.OrdinalIgnoreCase)))
-            .ToDictionary(tag => tag.Key, tag => tag.Value);
-    }
 }

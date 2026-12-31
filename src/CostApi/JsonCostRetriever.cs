@@ -192,7 +192,7 @@ public sealed class JsonCostRetriever : ICostRetriever
     public Task<IEnumerable<CostResourceItem>> RetrieveCostForResources(bool settingsDebug, Scope scope, string[] filter,
         MetricType metric, bool excludeMeterDetails, TimeframeType settingsTimeframe, DateOnly from, DateOnly to) =>
         Task.FromResult<IEnumerable<CostResourceItem>>(excludeMeterDetails && HasMeterDetails
-            ? AzureCostApiRetriever.AggregateByResource(_resources)
+            ? CostResourceAggregator.AggregateByResource(_resources)
             : _resources);
 
     public Task<IEnumerable<BudgetItem>> RetrieveBudgets(bool settingsDebug, Scope scope) =>
