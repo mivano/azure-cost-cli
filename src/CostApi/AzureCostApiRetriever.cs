@@ -1142,6 +1142,13 @@ public class AzureCostApiRetriever : ICostRetriever
         return items;
     }
 
+    /// <summary>
+    /// Parses a date of a budget, such as "2026-01-01T00:00:00Z", as UTC. A plain DateTime.Parse converts it to local time,
+    /// which moves the date a day back west of UTC.
+    /// </summary>
+    internal static DateTime ParseBudgetDate(string? value) =>
+        DateTime.Parse(value!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+
     public async Task<IEnumerable<BudgetItem>> RetrieveBudgets(bool includeDebugOutput, Scope scope)
     {
         var uri = DeterminePath(scope, "/providers/Microsoft.Consumption/budgets/?api-version=2021-10-01");
@@ -1165,8 +1172,8 @@ public class AzureCostApiRetriever : ICostRetriever
             var timeGrain = properties.GetProperty("timeGrain").GetString();
 
             var timePeriod = properties.GetProperty("timePeriod");
-            var startDate = DateTime.Parse(timePeriod.GetProperty("startDate").GetString());
-            var endDate = DateTime.Parse(timePeriod.GetProperty("endDate").GetString());
+            var startDate = ParseBudgetDate(timePeriod.GetProperty("startDate").GetString());
+            var endDate = ParseBudgetDate(timePeriod.GetProperty("endDate").GetString());
 
             double? currentSpendAmount = null;
             string currentSpendCurrency = null;

@@ -91,7 +91,7 @@ public sealed class JsonCostRetriever : ICostRetriever
                     result._resources = root.Deserialize<List<CostResourceItem>>(Options)!;
                     break;
                 case Budgets:
-                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!;
+                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!.Select(NormalizeBudgetDates).ToList();
                     break;
             }
 
@@ -102,6 +102,16 @@ public sealed class JsonCostRetriever : ICostRetriever
             throw new InvalidDataException($"It is not valid JSON, or not the output of {command}: {e.Message} {Hint(command)}", e);
         }
     }
+
+    /// <summary>
+    /// Files from earlier versions have dates with an offset, which the deserializer converts to local time.
+    /// Budget dates are UTC dates, as local time moves them a day back west of UTC.
+    /// </summary>
+    internal static BudgetItem NormalizeBudgetDates(BudgetItem budget) =>
+        budget with { StartDate = ToUtc(budget.StartDate), EndDate = ToUtc(budget.EndDate) };
+
+    private static DateTime ToUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
 
     private static string Hint(string command) => $"Create it with `azure-cost {command} -o json`, without --query.";
 
@@ -150,7 +160,7 @@ public sealed class JsonCostRetriever : ICostRetriever
             ToItems(file.ByServiceNames, c => c.ServiceName),
             ToItems(file.ByLocation, c => c.Location),
             ToItems(file.ByResourceGroup, c => c.ResourceGroup),
-            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets };
+            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList() };
 
         static List<CostNamedItem> ToItems(List<NamedCost> costs, Func<NamedCost, string?> getName) =>
             costs.Select(c => new CostNamedItem(getName(c) ?? string.Empty, c.Cost, c.CostUsd, c.Currency)).ToList();
