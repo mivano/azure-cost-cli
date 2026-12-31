@@ -151,22 +151,21 @@ public class AggregateByResourceTests
         merged.Select(m => m.ResourceId).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(merged.Count);
     }
 
-    [Fact]
-    public void GetCommonTags_IsFastForLargeInput()
+    [Theory]
+    [InlineData(50_000, 30)]
+    [InlineData(2_000, 500)]
+    public void GetCommonTags_IsFastForLargeInput(int rowCount, int tagCount)
     {
-        // 50,000 rows of one resource with 30 tags. Scanning every row per tag took many seconds.
-        var rows = Enumerable.Range(0, 50_000).Select(i =>
-        {
-            var tags = Enumerable.Range(0, 30).ToDictionary(t => $"tag{t}", t => t % 2 == 0 ? "same" : $"value{i % 7}");
-            return Item("vm-example", "EU North", tags: tags);
-        }).ToList();
+        // One resource whose tags are all equal, the worst case: scanning every row per tag took many seconds.
+        var rows = Enumerable.Range(0, rowCount).Select(_ =>
+            Item("vm-example", "EU North", tags: Enumerable.Range(0, tagCount).ToDictionary(t => $"tag{t}", _ => "same"))).ToList();
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var result = CostResourceAggregator.AggregateByResource(rows);
         watch.Stop();
 
-        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(15);
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(tagCount);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
     }
 
     private static string Id(string name) =>

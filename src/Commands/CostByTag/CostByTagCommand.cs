@@ -39,7 +39,7 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
                     settings.GetScope, settings.Filter,
                     settings.Metric,
                     // Without meter details, the retriever merges all rows of a resource and keeps only the
-                    // tags of the first one. We need the tags of each row, so aggregate here instead.
+                    // tags common to all rows. We need the tags of each row, so aggregate here instead.
                     excludeMeterDetails: false,
                     settings.Timeframe,
                     settings.GetFromDate(),

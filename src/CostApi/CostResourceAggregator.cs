@@ -39,12 +39,8 @@ public static class CostResourceAggregator
     /// </summary>
     public static Dictionary<string, string> GetCommonTags(IReadOnlyList<CostResourceItem> rows)
     {
-        var first = rows[0].Tags;
-        // Tags are never null from the API; a file can still have null.
-        if (rows.All(row => row.Tags == null))
-            return first;
-
-        var common = new Dictionary<string, string>(first ?? []);
+        // Tags are never null from the API; a file can still have null, which counts as no tags.
+        var common = new Dictionary<string, string>(rows[0].Tags ?? []);
         foreach (var row in rows.Skip(1))
         {
             if (common.Count == 0)
