@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Text.Json;
 using AzureCostCli.Commands;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
@@ -9,11 +6,11 @@ using Shouldly;
 
 namespace AzureCostCli.Tests.OutputFormatters;
 
-[Collection("ConsoleOutputTests")]
 public class BudgetDateParsingTests
 {
     [Fact]
-    public async Task Budgets_KeepTheUtcDatesOfTheApi_InEveryTimeZone()
+    // The Kind assertions catch the old behaviour on any host; the GetBudgetPeriod ones only west of UTC.
+    public async Task Budgets_ParseApiDatesAsUtc()
     {
         var retriever = new FakeAzure((_, _) => FakeAzure.Json("""
             {"value":[
