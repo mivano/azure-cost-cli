@@ -158,19 +158,27 @@ public class BudgetDateParsingTests
         ChartData.GetBudgetPeriod(budgets[1], new DateOnly(2026, 5, 15)).ShouldBeNull();
     }
 
-    [Fact]
-    public void NormalizeBudgetDates_FixesDatesWithAnOffsetFromEarlierFiles()
+    private const string OldBudget = """
+        {"Name":"b","Id":"/subscriptions/00000000-0000-0000-0000-000000000001/budgets/b","Amount":100,"TimeGrain":"Quarterly",
+         "StartDate":"2025-12-31T16:00:00-08:00","EndDate":"2026-12-30T16:00:00-08:00",
+         "CurrentSpendAmount":null,"CurrentSpendCurrency":null,"ForecastAmount":null,"ForecastCurrency":null,"Notifications":null}
+        """;
+
+    [Theory]
+    [InlineData("budgets", "[" + OldBudget + "]")]
+    [InlineData("accumulatedCost", """{"totals":{},"cost":[],"forecastedCosts":[],"byServiceNames":[],"ByLocation":[],"ByResourceGroup":[],"budgets":[""" + OldBudget + "]}")]
+    public async Task InputFiles_WithOffsetBudgetDatesFromEarlierVersions_AreReadAsUtc(string command, string json)
     {
-        // As read in America/Los_Angeles from "2026-01-01T01:00:00+01:00": local time, a day back.
-        var local = new DateTime(2025, 12, 31, 16, 0, 0, DateTimeKind.Unspecified);
-        var budget = new BudgetItem("b", "/b", 1, "Quarterly", DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
-            local, null, "", null, "", []);
+        // The same moment in time as 2026-01-01 00:00 UTC, whatever the time zone of the host.
+        var retriever = JsonCostRetriever.Parse(json, command);
 
-        var result = JsonCostRetriever.NormalizeBudgetDates(budget);
+        var budget = (await retriever.RetrieveBudgets(false, Scope.Subscription(FakeAzure.SubscriptionId))).Single();
 
-        result.StartDate.ShouldBe(new DateTime(2026, 1, 1));
-        result.StartDate.Kind.ShouldBe(DateTimeKind.Utc);
-        result.EndDate.Kind.ShouldBe(DateTimeKind.Utc);
+        budget.StartDate.ShouldBe(new DateTime(2026, 1, 1));
+        budget.StartDate.Kind.ShouldBe(DateTimeKind.Utc);
+        budget.EndDate.ShouldBe(new DateTime(2026, 12, 31));
+        budget.EndDate.Kind.ShouldBe(DateTimeKind.Utc);
+        ChartData.GetBudgetPeriod(budget, new DateOnly(2026, 5, 15)).ShouldNotBeNull();
     }
 
     [Fact]

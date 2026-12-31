@@ -160,7 +160,7 @@ public sealed class JsonCostRetriever : ICostRetriever
             ToItems(file.ByServiceNames, c => c.ServiceName),
             ToItems(file.ByLocation, c => c.Location),
             ToItems(file.ByResourceGroup, c => c.ResourceGroup),
-            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets };
+            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList() };
 
         static List<CostNamedItem> ToItems(List<NamedCost> costs, Func<NamedCost, string?> getName) =>
             costs.Select(c => new CostNamedItem(getName(c) ?? string.Empty, c.Cost, c.CostUsd, c.Currency)).ToList();
