@@ -582,7 +582,7 @@ azure-cost costByTag --input resources.json --tag owner
 - Options for the request, such as the scope, the period, `--filter`, `--metric` and `--dimension`, belong in the first call. With `--input` they give an error.
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
-- "Today" and "Yesterday" count from the day you read the file, not from the day you made it.
+- The totals ("Today", "Yesterday", "Last 7 days", "Last 30 days") count back from the last day in the data when that is before today, in every output format. A file that ends on 2 October shows the totals of 2 October, not zeros.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.

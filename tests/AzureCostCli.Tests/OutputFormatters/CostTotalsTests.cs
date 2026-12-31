@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using AzureCostCli.Commands;
+using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.CostApi;
+using AzureCostCli.OutputFormatters;
+using AzureCostCli.Tests.CostApi;
+using Shouldly;
+
+namespace AzureCostCli.Tests.OutputFormatters;
+
+/// <summary>The totals of all formatters count back from the data, not from the clock, so old files still have totals.</summary>
+[Collection("ConsoleOutputTests")]
+public class CostTotalsTests
+{
+    // The data ends in 2020, well before the clock. Day 10 is the last day.
+    private static readonly DateOnly Last = new(2020, 10, 10);
+
+    private static List<CostItem> OldCosts() =>
+    [
+        new(Last, 5, 6, "EUR"),
+        new(Last.AddDays(-1), 4, 5, "EUR"),
+        new(Last.AddDays(-6), 3, 4, "EUR"),
+        new(Last.AddDays(-7), 2, 3, "EUR"),
+        new(Last.AddDays(-29), 1, 2, "EUR"),
+        new(Last.AddDays(-30), 100, 200, "EUR")
+    ];
+
+    private static AccumulatedCostDetails Details() => new(
+        new Subscription("id", "", [], "sub", "tenant", "My subscription", "Enabled", new SubscriptionPolicies("", "", "")),
+        null, OldCosts(), [], [], [], [], null);
+
+    [Fact]
+    public void Anchor_IsTheLastDayInTheData_WhenThatIsBeforeToday()
+    {
+        CostTotals.GetAnchor(OldCosts(), new DateOnly(2026, 12, 31)).ShouldBe(Last);
+    }
+
+    [Fact]
+    public void Anchor_IsToday_WhenTheDataEndsToday()
+    {
+        CostTotals.GetAnchor(OldCosts(), Last).ShouldBe(Last);
+        CostTotals.GetAnchor(OldCosts(), Last.AddDays(-3)).ShouldBe(Last.AddDays(-3));
+    }
+
+    [Fact]
+    public void Anchor_IsToday_WhenThereAreNoCosts()
+    {
+        CostTotals.GetAnchor([], Last).ShouldBe(Last);
+    }
+
+    [Theory]
+    [InlineData(false, 5, 4, 12, 15)]
+    [InlineData(true, 6, 5, 15, 20)]
+    public void Calculate_CountsBackFromTheLastDayOfOldData(bool useUsd, double today, double yesterday, double week, double month)
+    {
+        var totals = CostTotals.Calculate(OldCosts(), new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc), useUsd);
+
+        totals.Today.ShouldBe(today);
+        totals.Yesterday.ShouldBe(yesterday);
+        totals.LastSevenDays.ShouldBe(week);
+        totals.LastThirtyDays.ShouldBe(month);
+    }
+
+    [Fact]
+    public async Task Json_HasTotalsForOldData()
+    {
+        var output = await Capture(() => new JsonOutputFormatter().WriteAccumulatedCost(
+            new AccumulatedCostSettings { Output = OutputFormat.Json }, Details()));
+
+        var totals = JsonDocument.Parse(output).RootElement.GetProperty("totals");
+        totals.GetProperty("todaysCost").GetDouble().ShouldBe(5);
+        totals.GetProperty("yesterdayCost").GetDouble().ShouldBe(4);
+        totals.GetProperty("lastSevenDaysCost").GetDouble().ShouldBe(12);
+        totals.GetProperty("lastThirtyDaysCost").GetDouble().ShouldBe(15);
+    }
+
+    [Fact]
+    public async Task Text_HasTotalsForOldData()
+    {
+        var output = await Capture(() => new TextOutputFormatter().WriteAccumulatedCost(
+            new AccumulatedCostSettings { Output = OutputFormat.Text }, Details()));
+
+        output.ShouldContain("Today: 5.00 EUR");
+        output.ShouldContain("Yesterday: 4.00 EUR");
+        output.ShouldContain("Last 7 days: 12.00 EUR");
+        output.ShouldContain("Last 30 days: 15.00 EUR");
+    }
+
+    [Fact]
+    public async Task Markdown_HasTotalsForOldData()
+    {
+        var output = await Capture(() => new MarkdownOutputFormatter().WriteAccumulatedCost(
+            new AccumulatedCostSettings { Output = OutputFormat.Markdown }, Details()));
+
+        output.ShouldContain("|Yesterday|4.00 EUR|");
+        output.ShouldContain("|Last 7 days|12.00 EUR|");
+        output.ShouldContain("|Last 30 days|15.00 EUR|");
+    }
+
+    private static async Task<string> Capture(Func<Task> write)
+    {
+        var originalOut = Console.Out;
+        var originalCulture = CultureInfo.CurrentCulture;
+        using var writer = new StringWriter();
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            Console.SetOut(writer);
+            await write();
+            return writer.ToString();
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+}
+
+[Collection("ConsoleOutputTests")]
+public class BudgetDateParsingTests
+{
+    [Fact]
+    public async Task Budgets_KeepTheUtcDatesOfTheApi_InEveryTimeZone()
+    {
+        var retriever = new FakeAzure((_, _) => FakeAzure.Json("""
+            {"value":[
+              {"id":"/b/1","name":"quarterly","properties":{"amount":100,"timeGrain":"Quarterly",
+                "timePeriod":{"startDate":"2026-01-01T00:00:00Z","endDate":"2026-12-31T00:00:00Z"}}},
+              {"id":"/b/2","name":"annual","properties":{"amount":100,"timeGrain":"Annually",
+                "timePeriod":{"startDate":"2026-02-01T00:00:00Z","endDate":"2027-01-31T00:00:00Z"}}}
+            ]}
+            """)).CreateRetriever();
+
+        var budgets = (await retriever.RetrieveBudgets(false, Scope.Subscription(FakeAzure.SubscriptionId))).ToList();
+
+        budgets[0].StartDate.ShouldBe(new DateTime(2026, 1, 1));
+        budgets[0].EndDate.ShouldBe(new DateTime(2026, 12, 31));
+        budgets[1].StartDate.ShouldBe(new DateTime(2026, 2, 1));
+        budgets[1].EndDate.ShouldBe(new DateTime(2027, 1, 31));
+        // Not null: the period of a quarterly budget that starts on 1 January is known.
+        ChartData.GetBudgetPeriod(budgets[0], new DateOnly(2026, 5, 15)).ShouldBe((new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30)));
+        // Not January: the start of an annual budget in February is not read as a January start.
+        ChartData.GetBudgetPeriod(budgets[1], new DateOnly(2026, 5, 15)).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("2026-01-01T00:00:00Z", 2026, 1, 1)]
+    [InlineData("2026-12-31T00:00:00+00:00", 2026, 12, 31)]
+    public void ParseBudgetDate_IsUtcMidnight(string value, int year, int month, int day)
+    {
+        var date = AzureCostApiRetriever.ParseBudgetDate(value);
+
+        date.ShouldBe(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Utc));
+        date.Kind.ShouldBe(DateTimeKind.Utc);
+    }
+}

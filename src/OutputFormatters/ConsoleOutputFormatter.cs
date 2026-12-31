@@ -34,13 +34,13 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
         
-        var todaysDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var utcToday = DateOnly.FromDateTime(DateTime.UtcNow);
+        var todaysDate = CostTotals.GetAnchor(accumulatedCostDetails.Costs.ToList(), utcToday);
         var todayTitle = "Today";
         var yesterdayTitle = "Yesterday";
 
-        if (todaysDate > accumulatedCostDetails.Costs.Max(a => a.Date))
+        if (todaysDate < utcToday)
         {
-            todaysDate = accumulatedCostDetails.Costs.Max(a => a.Date);
             todayTitle = todaysDate.ToString("d");
             yesterdayTitle = todaysDate.AddDays(-1).ToString("d");
         }
