@@ -932,14 +932,14 @@ public class AllocationCoverageTests
         var noAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
         var expected = await CommandRunner.Run(
             noAzure,
-            ["allocationCoverage", "--demo", "--tag", "owner", "--min-coverage", "80", "-o", "json", "--quiet"]);
+            ["allocationCoverage", "--demo", "--tag", "owner", "--min-coverage", "80", "-o", "csv", "--quiet"]);
         var resourceJson = await CommandRunner.Run(
             noAzure,
             ["costByResource", "--demo", "-o", "json", "--quiet"]);
 
         var actual = await CommandRunner.Run(
             noAzure,
-            ["allocationCoverage", "--input", "-", "--tag", "owner", "--min-coverage", "80", "-o", "json", "--quiet"],
+            ["allocationCoverage", "--input", "-", "--tag", "owner", "--min-coverage", "80", "-o", "csv", "--quiet"],
             resourceJson.Output);
 
         actual.ExitCode.ShouldBe(0);
