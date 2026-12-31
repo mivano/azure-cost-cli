@@ -466,6 +466,7 @@ Shortened to one item per list:
 ```json
 {
   "totals": {
+    "anchorDate": "2026-12-31",
     "todaysCost": 137.5762,
     "yesterdayCost": 134.4822,
     "lastSevenDaysCost": 1110.3972,
