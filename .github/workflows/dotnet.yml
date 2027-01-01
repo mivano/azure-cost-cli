@@ -74,7 +74,7 @@ jobs:
 
     - name: Code Coverage Report
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-      uses: 5monkeys/cobertura-action@master
+      uses: 5monkeys/cobertura-action@2f27e73e22dc84b22849040d2e1c8e5d8b6a4a0a # master on 2024-03-25
       with:
         path: src/coverage-report/Cobertura.xml
         minimum_coverage: 75
