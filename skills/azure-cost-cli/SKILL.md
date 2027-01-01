@@ -36,6 +36,7 @@ azure-cost accumulatedCost --input costs.json -o json --quiet --query "byService
 | Total, forecast, per service, location or resource group | `accumulatedCost` | `accumulatedCost` |
 | Which resources cost the most | `costByResource` | `costByResource` |
 | Costs per team, project or environment | `costByTag --tag <key>` | `costByResource` |
+| Dollar-weighted required tag allocation coverage | `allocationCoverage --tag <key>` | `costByResource` |
 | Costs per day | `dailyCosts --dimension <name>` | `dailyCosts` |
 | Unexpected changes | `detectAnomalies` | `dailyCosts` |
 | What changed between two periods | `diff` | none, use `--compare-from` and `--compare-to` with two `accumulatedCost` files |
@@ -62,6 +63,7 @@ Names are case-sensitive, also in `--query` (JMESPath).
 - `dailyCosts`: list of days with `Date`, `Dimension` and `Items[]` (`Name`, `Cost`, `Currency`, `CostUsd`).
 - `costByResource`: list with `ResourceId`, `ResourceType`, `ResourceGroupName`, `ServiceName`, `Meter`, `Tags`, `Cost`, `CostUSD`, `Currency`. There is a row per meter, so add them up per `ResourceId`.
 - `costByTag`: object with tag, then value, then a list of resources. Use `-o text` for the totals per value.
+- `allocationCoverage`: object with `Status` (`NoData`, `Measured`, `Pass`, `BelowThreshold`), `Message`, `Currency`, `MinCoveragePercent`, `TotalBilledCost`, `AttributableCost`, `TaggedCost`, `UntaggedCost`, `UnattributedCost`, `CreditOrAdjustmentCost`, `NetCost`, unrounded `TotalCoveragePercent` and `AttributableCoveragePercent`, `PerTagCoverage[]`, `TopUntaggedResources[]`, and `UnattributedBreakdown[]`.
 - `detectAnomalies`: list with `Name`, `DetectionDate`, `AnomalyType` (0 new, 1 removed, 2 significant change, 3 steady growth), `CostDifference`, `Message`, and `Data` with all days. Leave out `Data` with `--query "[].{Name: Name, Date: DetectionDate, Type: AnomalyType, Difference: CostDifference, Message: Message}"`.
 - `budgets`: list with `Name`, `Amount`, `TimeGrain`, `CurrentSpendAmount`, `ForecastAmount`, `Notifications`.
 
@@ -77,10 +79,11 @@ Names are case-sensitive, also in `--query` (JMESPath).
 
 ```bash
 azure-cost accumulatedCost --input costs.json -o text --quiet --fail-if-over 500
+azure-cost allocationCoverage --input resources.json --tag owner --min-coverage 85 --fail-on-threshold -o json --quiet
 azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-12-25 --fail-on-threshold -o json --quiet
 ```
 
-0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` returns 0 also when the limit is exceeded. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag` and `dailyCosts`.
+0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
 
 ## Errors
 

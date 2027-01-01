@@ -1,4 +1,5 @@
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -98,7 +99,7 @@ public static class OfflineData
             case DailyCostSettings or DetectAnomalySettings:
                 command = JsonCostRetriever.DailyCosts;
                 break;
-            case CostByResourceSettings or CostByTagSettings:
+            case CostByResourceSettings or CostByTagSettings or AllocationCoverageSettings:
                 command = JsonCostRetriever.CostByResource;
                 break;
             case BudgetsSettings:
@@ -173,7 +174,7 @@ public static class OfflineData
                 resources.ExcludeMeterDetails |= !input.HasMeterDetails;
                 break;
 
-            case CostByTagSettings when !input.HasMeterDetails:
+            case CostByTagSettings or AllocationCoverageSettings when !input.HasMeterDetails:
                 return ValidationResult.Error("The input was created with --exclude-meter-details, which keeps only one set of tags per resource. " +
                                               "Create the file without that option to get the costs by tag.");
         }

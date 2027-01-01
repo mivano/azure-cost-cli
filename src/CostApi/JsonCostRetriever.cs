@@ -126,6 +126,8 @@ public sealed class JsonCostRetriever : ICostRetriever
                 return root.TryGetProperty("query", out var query) && query.ValueKind == JsonValueKind.Null ? "diff" : AccumulatedCost;
             if (root.TryGetProperty("SubCommand", out _))
                 return "threshold";
+            if (root.TryGetProperty("PerTagCoverage", out _))
+                return "allocationCoverage";
             return root.EnumerateObject().Any() && root.EnumerateObject().All(tag =>
                 tag.Value.ValueKind == JsonValueKind.Object && tag.Value.EnumerateObject().All(value => IsList(value.Value)))
                 ? "costByTag"

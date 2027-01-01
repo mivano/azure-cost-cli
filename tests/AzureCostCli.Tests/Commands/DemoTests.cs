@@ -22,7 +22,7 @@ public class DemoTests
     public static TheoryData<string[]> AllCommands()
     {
         var data = new TheoryData<string[]>();
-        foreach (var command in new[] { "accumulatedCost", "dailyCosts", "costByResource", "costByTag --tag owner", "detectAnomalies", "budgets", "diff",
+        foreach (var command in new[] { "accumulatedCost", "dailyCosts", "costByResource", "costByTag --tag owner", "allocationCoverage --tag owner", "detectAnomalies", "budgets", "diff",
                      "threshold daily-change --percentage 1", "threshold forecast-deviation --percentage 1",
                      "threshold service-spike --percentage 1", "threshold weekly-average --fixed-amount 1" })
         foreach (var output in Enum.GetNames<OutputFormat>())

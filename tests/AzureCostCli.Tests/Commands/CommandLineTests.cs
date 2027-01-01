@@ -67,6 +67,19 @@ public class CommandLineTests
         retriever.Invocations.ShouldContain(i => i.Method.Name == nameof(ICostRetriever.RetrieveCostForResources));
     }
 
+    [Fact]
+    public async Task AllocationCoverage_WithoutTag_FailsBeforeFetchingCosts()
+    {
+        var retriever = new Mock<ICostRetriever>();
+
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(
+            () => CommandRunner.Run(retriever.Object,
+                ["allocationCoverage", "-s", Guid.NewGuid().ToString()]));
+
+        exception.Message.ShouldContain("tag");
+        retriever.Invocations.ShouldBeEmpty();
+    }
+
     private static async Task<int> RunCostByTag(Mock<ICostRetriever> retriever, params string[] args)
     {
         var services = new ServiceCollection();

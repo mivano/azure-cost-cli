@@ -36,7 +36,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public OutputFormat Output { get; set; } = OutputFormat.Console;
     
     [CommandOption("--input <FILE>")]
-    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
+    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag and allocationCoverage that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
     public string? Input { get; set; }
 
     [CommandOption("--demo")]
@@ -106,7 +106,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]
-    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource and costByTag. Not set by default.")]
+    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource, costByTag and allocationCoverage. Not set by default.")]
     public double? FailIfOver { get; set; }
 
     /// <summary>Whether the command has a total to check with --fail-if-over.</summary>
@@ -114,7 +114,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
 
     public override ValidationResult Validate() =>
         FailIfOver.HasValue && !SupportsFailIfOver
-            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource or costByTag. " +
+            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
                                      "To check changes in the costs, use the threshold commands.")
             : ValidationResult.Success();
     
