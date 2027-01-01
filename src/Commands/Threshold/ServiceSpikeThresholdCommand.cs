@@ -43,19 +43,20 @@ public class ServiceSpikeThresholdCommand : BaseThresholdCommand<ThresholdSettin
 
         var currency = CommandHelpers.GetCurrencyOfTotal(currentServices.Concat(previousServices), settings.UseUSD);
 
-        // Check every service; exceeded if any service's cost increase breaches the threshold.
-        var changes = currentServices.Select(svc =>
-        {
-            var curr = settings.UseUSD ? svc.CostUsd : svc.Cost;
-            var prev = previousServices.FirstOrDefault(p => p.ItemName == svc.ItemName);
-            var prevCost = prev == null ? 0 : (settings.UseUSD ? prev.CostUsd : prev.Cost);
+        // A service can have more than one row, such as one without costs in another currency.
+        double Cost(CostNamedItem item) => settings.UseUSD ? item.CostUsd : item.Cost;
+        var previousByName = previousServices.ToLookup(p => p.ItemName);
 
-            double pct = prevCost == 0
-                ? (curr > 0 ? 100.0 : 0.0)
-                : (curr - prevCost) / prevCost * 100.0;
+        // Check every service; exceeded if any service's cost increase breaches the threshold.
+        var changes = currentServices.GroupBy(s => s.ItemName).Select(service =>
+        {
+            var curr = service.Sum(Cost);
+            var prevCost = previousByName[service.Key].Sum(Cost);
+
+            double pct = GetChangePercentage(prevCost, curr);
             double abs = curr - prevCost;
 
-            return (Service: svc.ItemName, Pct: pct, Abs: abs, Exceeded: IsExceeded(pct, abs, settings));
+            return (Service: service.Key, Pct: pct, Abs: abs, Exceeded: IsExceeded(pct, abs, settings));
         }).ToList();
 
         bool exceeded = changes.Any(c => c.Exceeded);
@@ -72,7 +73,7 @@ public class ServiceSpikeThresholdCommand : BaseThresholdCommand<ThresholdSettin
         double maxChangePct = reported.Pct;
         double maxChangeAbs = reported.Abs;
 
-        double actualValue = settings.Percentage.HasValue ? maxChangePct : maxChangeAbs;
+        var (actualValue, thresholdValue) = GetReportedValues(maxChangePct, maxChangeAbs, settings);
 
         var message = exceeded
             ? $"Service spike detected for '{spikedService}': change={maxChangeAbs:+0.00;-0.00} {currency} ({maxChangePct:+0.0;-0.0}%)"
@@ -80,7 +81,7 @@ public class ServiceSpikeThresholdCommand : BaseThresholdCommand<ThresholdSettin
                 ? "No service cost data found for comparison."
                 : $"No service spike detected (max change: '{spikedService}' {maxChangeAbs:+0.00;-0.00} {currency} ({maxChangePct:+0.0;-0.0}%))";
 
-        var result = new ThresholdResult("service-spike", exceeded, actualValue, settings.Percentage ?? settings.FixedAmount, message);
+        var result = new ThresholdResult("service-spike", exceeded, actualValue, thresholdValue, message);
 
         await OutputFormatters[settings.Output].WriteThreshold(settings, result);
 

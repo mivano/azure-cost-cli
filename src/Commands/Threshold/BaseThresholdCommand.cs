@@ -33,6 +33,24 @@ public abstract class BaseThresholdCommand<TSettings> : AsyncCommand<TSettings>
     }
 
     /// <summary>
+    /// Returns the change in percent. It has the sign of the change, also when the amount before is a credit: from -50 to 100
+    /// is +300%, as the costs went up by three times the size of the credit. From zero, all costs are +100%.
+    /// </summary>
+    protected static double GetChangePercentage(double before, double after) =>
+        before == 0 ? (after > 0 ? 100.0 : 0.0) : (after - before) / Math.Abs(before) * 100.0;
+
+    /// <summary>
+    /// Returns the change and the limit to show. These are amounts when only --fixed-amount is given, or when only that one
+    /// triggered. Otherwise, they are percentages.
+    /// </summary>
+    protected static (double Actual, double? Threshold) GetReportedValues(double changePct, double changeAbs, ThresholdSettings settings)
+    {
+        var showsPercentage = settings.Percentage is { } percentage &&
+                              (changePct > percentage || !IsExceeded(changePct, changeAbs, settings));
+        return showsPercentage ? (changePct, settings.Percentage) : (changeAbs, settings.FixedAmount);
+    }
+
+    /// <summary>
     /// Returns true when a cost <em>increase</em> exceeds the configured threshold. Decreases (negative
     /// changes) never trigger: these checks guard against rising cost, and a drop in spend is not an alert.
     /// </summary>

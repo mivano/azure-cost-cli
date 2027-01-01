@@ -58,9 +58,7 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
                 "Cannot check the forecast deviation in US dollars, as Azure returned the forecast without amounts in US dollars. " +
                 "Run the command without --useUSD.");
 
-        double deviationPct = forecast == 0
-            ? (actual > 0 ? 100.0 : 0.0)
-            : (actual - forecast) / forecast * 100.0;
+        double deviationPct = GetChangePercentage(forecast, actual);
         double deviationAbs = actual - forecast;
 
         bool exceeded = IsExceeded(deviationPct, deviationAbs, settings);
@@ -69,9 +67,9 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
             ? $"Forecast deviation exceeds threshold: actual={actual:N2} {currency}, forecast={forecast:N2} {currency}, deviation={deviationAbs:+0.00;-0.00} ({deviationPct:+0.0;-0.0}%)"
             : $"Forecast deviation within threshold: actual={actual:N2} {currency}, forecast={forecast:N2} {currency}, deviation={deviationAbs:+0.00;-0.00} ({deviationPct:+0.0;-0.0}%)";
 
-        double actualValue = settings.Percentage.HasValue ? deviationPct : deviationAbs;
+        var (actualValue, thresholdValue) = GetReportedValues(deviationPct, deviationAbs, settings);
 
-        var result = new ThresholdResult("forecast-deviation", exceeded, actualValue, settings.Percentage ?? settings.FixedAmount, message);
+        var result = new ThresholdResult("forecast-deviation", exceeded, actualValue, thresholdValue, message);
 
         await OutputFormatters[settings.Output].WriteThreshold(settings, result);
 

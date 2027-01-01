@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -114,8 +115,8 @@ public class CostSettings : LogCommandSettings, ICostSettings
 
     public override ValidationResult Validate()
     {
-        var enumResult = ValidateEnums(this);
-        if (!enumResult.Successful) return enumResult;
+        var valuesResult = ValidateValues(this);
+        if (!valuesResult.Successful) return valuesResult;
 
         return FailIfOver.HasValue && !SupportsFailIfOver
             ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
@@ -125,9 +126,19 @@ public class CostSettings : LogCommandSettings, ICostSettings
                 : ValidationResult.Success();
     }
 
-    /// <summary>The parser also accepts numbers, such as --chart 7, and would then silently use the default or fail later.</summary>
-    internal static ValidationResult ValidateEnums(CommandSettings settings)
+    /// <summary>
+    /// The parser also accepts numbers for names, such as --chart 7, and would then silently use the default or fail later.
+    /// It also accepts NaN and infinity as a number, and no cost is ever higher than those.
+    /// </summary>
+    internal static ValidationResult ValidateValues(CommandSettings settings)
     {
+        foreach (var property in settings.GetType().GetProperties())
+        {
+            if (property.GetCustomAttribute<CommandOptionAttribute>() is { } option &&
+                property.GetValue(settings) is double number && !double.IsFinite(number))
+                return ValidationResult.Error($"'{number.ToString(CultureInfo.InvariantCulture)}' is not a valid value for --{option.LongNames[0]}. Use a number.");
+        }
+
         foreach (var property in settings.GetType().GetProperties().Where(p => p.PropertyType.IsEnum))
         {
             var value = property.GetValue(settings)!;

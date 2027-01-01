@@ -94,7 +94,7 @@ public class WhatIfSettings : CommandSettings, ICostSettings //:CostSettings
     [Description("The base address for the Price API. Defaults to https://prices.azure.com/")]
     public string PriceApiAddress { get; set; } = "https://prices.azure.com/";
     
-    public override ValidationResult Validate() => CostSettings.ValidateEnums(this);
+    public override ValidationResult Validate() => CostSettings.ValidateValues(this);
 
     /// <summary>
     /// The usage details are always read from --from until --to, so another timeframe than Custom would have no effect.

@@ -964,8 +964,12 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             rootTable.AddColumn("").Expand();
             
             // Create header info
-            var sourceRange = $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}";
-            var targetRange = $"{accumulatedCostTarget.Costs.Min(a => a.Date)} to {accumulatedCostTarget.Costs.Max(a => a.Date)}";
+            var sourceRange = accumulatedCostSource.Costs.Any()
+                ? $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}"
+                : "N/A";
+            var targetRange = accumulatedCostTarget.Costs.Any()
+                ? $"{accumulatedCostTarget.Costs.Min(a => a.Date)} to {accumulatedCostTarget.Costs.Max(a => a.Date)}"
+                : "N/A";
             
             // Set the header
             var headerInfo = $"[bold]Azure Cost Diff[/]\nSource: ([green]{sourceRange}[/])\nTarget: ([green]{targetRange}[/])";
