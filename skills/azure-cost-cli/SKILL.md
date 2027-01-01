@@ -45,7 +45,7 @@ azure-cost accumulatedCost --input costs.json -o json --quiet --query "byService
 
 Useful dimensions: `ResourceGroupName` (default), `ServiceName`, `ResourceId`, `MeterCategory`, `ResourceLocation`.
 
-Period: `--from 2026-12-01 --to 2026-12-25`. Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today.
+Period: `--from 2026-12-01 --to 2026-12-25`. Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today. `budgets`, `regions`, and `diff` with files give an error with a period, `--filter` or `--metric`. `threshold daily-change` and `weekly-average` have a fixed period, and `what-if` only takes `--from` and `--to`.
 
 Filter: `--filter "ResourceGroupName=rg-a;rg-b" --filter "owner=team"`. A name that is not a known property is a tag.
 

@@ -27,6 +27,13 @@ if (args.Contains("--no-color"))
     AnsiConsole.Profile.Capabilities.Ansi = false;
 }
 
+// Spectre.Console.Cli ignores everything after --, so the options there would have no effect and no message.
+if (args.SkipWhile(a => a != "--").Skip(1).FirstOrDefault() is { } ignored)
+{
+  Console.Error.WriteLine($"Error: '{ignored}' has no effect after --. Put all options before it, or leave out the --.");
+  return -1;
+}
+
 // Setup the DI
 var registrations = new ServiceCollection();
 

@@ -17,8 +17,7 @@ public static class OfflineData
 {
     private static readonly string[] ScopeOptions =
         ["-s", "--subscription", "-g", "--resource-group", "-b", "--billing-account", "-e", "--enrollment-account"];
-    private static readonly string[] QueryOptions =
-        [.. ScopeOptions, "-t", "--timeframe", "--from", "--to", "--filter", "-m", "--metric"];
+    private static readonly string[] QueryOptions = [.. ScopeOptions, .. CommandHelpers.CostOptions];
 
     private const string UnknownDimension = "(unknown dimension)";
 
@@ -201,7 +200,7 @@ public static class OfflineData
     }
 
     /// <summary>Returns the first of the options that is on the command line, also when written as --option=value.</summary>
-    private static string? FindOption(CommandContext context, params string[] options) =>
+    internal static string? FindOption(CommandContext context, params string[] options) =>
         context.Arguments.TakeWhile(a => a != "--")
             .Where(a => a.StartsWith('-'))
             .Select(a => a.Split('=', ':')[0])

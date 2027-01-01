@@ -26,7 +26,7 @@ dotnet tool install --global azure-cost-cli
 dotnet tool update --global azure-cost-cli
 ```
 
-Use `--version` to install a specific version. Add `--no-cache` when the latest version is not found.
+Show the installed version with `azure-cost --version`, without a command or other options. Add `--version <version>` to `dotnet tool update` to install a specific version. Add `--no-cache` when the latest version is not found.
 
 ## Quick start
 
@@ -97,6 +97,8 @@ azure-cost accumulatedCost --from 2026-12-01 --to 2026-12-25
 ```
 
 With only `--from`, the period ends today. With only `--to`, it starts on the first day of the previous month.
+
+Commands that do not use the period, `--filter` or `--metric` give an error when you add them: `budgets`, `regions` and [`diff` with files](#file-based-comparison). `threshold daily-change` and `weekly-average` refuse only the period, and `what-if` refuses `-t`. Values from the [configuration file](#configuration-file) never give this error.
 
 ### Filter
 
@@ -341,7 +343,7 @@ azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-0
 
 ![Tables per service, location and resource group with the costs in both periods and the change.](docs/screenshots/diff.png)
 
-The pictures in this section show `azure-cost diff --demo`, which compares the last 30 days with the 30 days before.
+The pictures in this section show `azure-cost diff --demo`, which compares the last 30 days with the 30 days before. With `--demo` and only `--to`, the target period is the 30 days until that date. With only `--from`, it runs from that date until today. The source period is then the same number of days before it.
 
 `--chart treemap` shows what changed and how much it matters. The size of a box is the cost in the target period. The color and the text show the change: red is higher, blue is lower, in steps at 5%, 25% and 50%. Items without earlier costs are marked "new". Removed items and credits are listed below the chart.
 
@@ -364,6 +366,8 @@ azure-cost accumulatedCost -o json > old.json
 azure-cost accumulatedCost -o json > new.json
 azure-cost diff --compare-from old.json --compare-to new.json
 ```
+
+The files already contain the result of the query, so `-t`, `--from`, `--to`, `--filter` and `--metric` give an error here. Use them when you create the files.
 
 The tool warns on stderr when the two periods have different currencies.
 
@@ -393,6 +397,8 @@ For each virtual machine it lists the current costs, and per region the retail p
 azure-cost what-if devtest
 ```
 
+The period is the first day of the previous month until today. Use `--from` and `--to` for another one; `-t` is not supported.
+
 Both use the `usageDetails` API, which returns other data than the API for the other commands.
 
 ### Threshold checks
@@ -407,10 +413,10 @@ azure-cost threshold service-spike --percentage 50
 
 | Command | Compares | Period |
 |---------|----------|--------|
-| `daily-change` | Today with yesterday | Always today and yesterday (UTC) |
+| `daily-change` | Today with yesterday | Always today and yesterday (UTC), other dates give an error |
 | `forecast-deviation` | The costs with the forecast of Azure | `--timeframe`, or `--from` and `--to` |
 | `service-spike` | Each service with the period of the same length before it | `--from` and `--to`. The default is the first day of the previous month until today. `--timeframe` is ignored. |
-| `weekly-average` | The average per day with a fixed amount | Always the last 7 days (UTC) |
+| `weekly-average` | The average per day with a fixed amount | Always the last 7 days (UTC), other dates give an error |
 
 | Option | Description |
 |--------|-------------|
@@ -765,6 +771,7 @@ azure-cost accumulatedCost -o markdown > costs.md 2> error.log
 | Connection failed | Check your network, VPN, proxy and certificates. |
 | A code that starts with `AADSTS` | A sign-in problem. Often, `az login` solves it. For an application, check its ID and secret. Conditional access policies need your administrator. Look up other codes at `https://login.microsoftonline.com/error?code=<number>`. |
 | Unknown option | Check the spelling, and see `--help` of the command. |
+| An option cannot be used with a command, or has no effect after `--` | Remove the option, as it would change nothing. |
 | Something else | Run the command again with `--debug` for the full error. Remove IDs and names before you share it. |
 
 ### Waiting and retries

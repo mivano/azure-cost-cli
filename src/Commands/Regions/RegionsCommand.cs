@@ -18,7 +18,7 @@ public class RegionsCommand: AsyncCommand<RegionsSettings>
     public override ValidationResult Validate(CommandContext context, RegionsSettings settings) =>
         settings.Input != null || settings.Demo
             ? ValidationResult.Error("The regions command does not support --input and --demo. It needs no Azure login.")
-            : ValidationResult.Success();
+            : CommandHelpers.RefuseOptions(context, CommandHelpers.CostOptions, "regions, as it shows no costs.");
 
     public override async Task<int> ExecuteAsync(CommandContext context, RegionsSettings settings, CancellationToken cancellationToken)
     {

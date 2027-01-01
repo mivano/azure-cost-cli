@@ -92,7 +92,7 @@ public class DemoTests
 
         command.Validate(null!, new RegionsSettings { Demo = true }).Successful.ShouldBeFalse();
         command.Validate(null!, new RegionsSettings { Input = "costs.json" }).Successful.ShouldBeFalse();
-        command.Validate(null!, new RegionsSettings()).Successful.ShouldBeTrue();
+        command.Validate(new CommandContext([], Mock.Of<IRemainingArguments>(), "regions", null), new RegionsSettings()).Successful.ShouldBeTrue();
     }
 
     [Fact]
