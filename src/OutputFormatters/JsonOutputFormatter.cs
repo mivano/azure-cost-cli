@@ -213,8 +213,8 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
         .ToList();
 
     var diffResult = new AccumulatedCostDetails(null, null,
-        costDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
-        forecastedCostsDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        costDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        forecastedCostsDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
         GetChanges(accumulatedCostSource.ByServiceNameCosts, accumulatedCostTarget.ByServiceNameCosts),
         GetChanges(accumulatedCostSource.ByLocationCosts, accumulatedCostTarget.ByLocationCosts),
         GetChanges(accumulatedCostSource.ByResourceGroupCosts, accumulatedCostTarget.ByResourceGroupCosts),
@@ -235,8 +235,11 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
             .Concat(target)
             .GroupBy(item => item.ItemName)
             .Select(group => new CostNamedItem(group.Key, group.Sum(i => i.Cost), group.Sum(i => i.CostUsd), group.First().Currency))
-            .Where(item => item.Cost != 0 || item.CostUsd != 0)
+            .Where(item => IsChange(item.Cost) || IsChange(item.CostUsd))
             .ToList();
+
+    /// <summary>Whether the amount is more than a rounding difference, as adding up the same costs can leave 5.5E-17.</summary>
+    private static bool IsChange(double amount) => Math.Abs(amount) >= 1e-8;
 
     private static void WriteJson(ICostSettings settings, object items)
     {

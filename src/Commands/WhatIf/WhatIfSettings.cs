@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands.WhatIf;
@@ -42,7 +43,7 @@ public class WhatIfSettings : CommandSettings, ICostSettings //:CostSettings
     public OutputFormat Output { get; set; } = OutputFormat.Console;
     
     [CommandOption("-t|--timeframe")]
-    [Description(  "The timeframe to use for the costs. Defaults to BillingMonthToDate. When set to Custom, specify the from and to dates using the --from and --to options")]
+    [Description(  "Only Custom is supported, which is the same as leaving it out. Use --from and --to to choose the period.")]
     public TimeframeType Timeframe { get; set; } = TimeframeType.BillingMonthToDate;
     
     [CommandOption("--from")]
@@ -94,17 +95,13 @@ public class WhatIfSettings : CommandSettings, ICostSettings //:CostSettings
     public string PriceApiAddress { get; set; } = "https://prices.azure.com/";
     
     /// <summary>
-    /// Automatically sets the timeframe to Custom if both From and To dates are explicitly provided.
-    /// This should be called during validation before using the Timeframe property.
+    /// The usage details are always read from --from until --to, so another timeframe than Custom would have no effect.
     /// </summary>
-    public void ApplyAutoTimeframe()
-    {
-        // If both from and to are explicitly set, automatically use Custom timeframe
-        if (From.HasValue && To.HasValue && Timeframe != TimeframeType.Custom)
-        {
-            Timeframe = TimeframeType.Custom;
-        }
-    }
+    internal ValidationResult ValidateTimeframe(CommandContext context) =>
+        Timeframe == TimeframeType.Custom
+            ? ValidationResult.Success()
+            : CommandHelpers.RefuseOptions(context, ["-t", "--timeframe"],
+                "what-if. Use --from and --to. Without these, the period is the first day of the previous month until today.");
     
     /// <summary>
     /// Gets the effective From date, applying defaults if not explicitly set.

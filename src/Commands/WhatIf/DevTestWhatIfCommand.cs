@@ -21,6 +21,9 @@ public class DevTestWhatIfCommand : AsyncCommand<WhatIfSettings>
 
     public override ValidationResult Validate(CommandContext context, WhatIfSettings settings)
     {
+        var timeframeResult = settings.ValidateTimeframe(context);
+        if (!timeframeResult.Successful) return timeframeResult;
+
         return CommandHelpers.ValidateAndResolveSubscription(
             settings.Subscription, settings.GetScope.IsSubscriptionBased,
             id => settings.Subscription = id);

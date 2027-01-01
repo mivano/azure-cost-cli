@@ -336,6 +336,21 @@ public class ConsoleChartTests
     }
 
     [Fact]
+    public async Task Budgets_Gauge_HasNoPace_ForAFile()
+    {
+        // The file can be saved on any earlier day, so the place of today in the period says nothing about its spending.
+        var settings = new BudgetsSettings { Subscription = Subscription, Chart = BudgetChart.Gauge, Input = "budgets.json" };
+
+        var output = await Capture(f => f.WriteBudgets(settings, [Budget(1000, spend: 30, forecast: 1200)]), new DateOnly(2026, 12, 31));
+
+        output.ShouldContain("Spent 30.00 EUR of 1,000.00 EUR (3.0");
+        output.ShouldContain("forecast 1,200.00 EUR");
+        output.ShouldContain("▲ Budget");
+        output.ShouldNotContain("pace");
+        output.ShouldNotContain("Even spending");
+    }
+
+    [Fact]
     public async Task Budgets_Table_FitsInAnOrdinaryTerminal()
     {
         var budget = Budget(1000, forecast: 1200) with

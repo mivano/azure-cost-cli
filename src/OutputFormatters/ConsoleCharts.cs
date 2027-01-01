@@ -254,7 +254,9 @@ internal static class ConsoleCharts
 
     // ---- budgets ----
 
-    public static void WriteGauges(IEnumerable<BudgetItem> budgets, DateOnly today)
+    /// <param name="budgets">The budgets to draw.</param>
+    /// <param name="date">The date of the spending, or null when it is not known. Then there is no comparison with an even pace.</param>
+    public static void WriteGauges(IEnumerable<BudgetItem> budgets, DateOnly? date)
     {
         var any = false;
         foreach (var budget in budgets.OrderBy(b => b.Name))
@@ -286,7 +288,7 @@ internal static class ConsoleCharts
             if (budget.ForecastAmount is { } forecast)
                 text += $", forecast {Format(forecast, currency).EscapeMarkup()} ({(forecast / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
 
-            if (ChartData.GetBudgetPeriod(budget, today) is var (from, to))
+            if (date is { } today && ChartData.GetBudgetPeriod(budget, today) is var (from, to))
             {
                 var passed = (today.DayNumber - from.DayNumber + 1) / (double)(to.DayNumber - from.DayNumber + 1);
                 gauge.Markers.Add(new GaugeMarker("Even spending up to today", budget.Amount * passed));
