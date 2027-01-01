@@ -363,7 +363,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     {
         if (settings.Chart == BudgetChart.Gauge)
         {
-            ConsoleCharts.WriteGauges(budgets, DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime));
+            // A file does not tell when it was saved, so its spending cannot be compared with today.
+            ConsoleCharts.WriteGauges(budgets, settings.Input == null ? DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime) : null);
             return Task.CompletedTask;
         }
 
