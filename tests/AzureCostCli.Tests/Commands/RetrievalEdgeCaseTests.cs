@@ -66,12 +66,6 @@ public class RetrievalEdgeCaseTests
     }
 
     [Theory]
-    [InlineData("accumulatedCost", "--input")]
-    [InlineData("dailyCosts", "--input", "-o", "json")]
-    public async Task InputWithoutAValue_IsExplained(params string[] args) =>
-        (await GetError("", args)).ShouldBe("--input needs the name of a file, or - to read from the standard input.");
-
-    [Theory]
     [InlineData("0")]
     [InlineData("-5")]
     public async Task HttpTimeout_MustBePositive(string timeout)

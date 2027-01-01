@@ -116,10 +116,6 @@ public static class OfflineData
             return ValidationResult.Error($"{option} cannot be used with --input, as the file already contains the result of the query. " +
                                           $"Use {option} when you create the file.");
 
-        // Spectre.Console.Cli fills in this name when the option has no value.
-        if (settings.Input == "__default_command")
-            return ValidationResult.Error("--input needs the name of a file, or - to read from the standard input.");
-
         JsonCostRetriever input;
         var name = settings.Input == "-" ? "the standard input" : $"the input file '{settings.Input}'";
         try
