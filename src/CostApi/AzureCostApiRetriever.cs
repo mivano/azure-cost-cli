@@ -570,12 +570,14 @@ public class AzureCostApiRetriever : ICostRetriever
             if (string.IsNullOrEmpty(content.properties.nextLink))
                 breakdown = AggregateBreakdown(content.properties.rows);
         }
-        catch (Exception ex) when (ex is TimeoutRejectedException or HttpRequestException
+        catch (Exception ex) when (ex is not (OperationCanceledException or HttpRequestException
                                    {
-                                       StatusCode: HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError
-                                   })
+                                       // No connection, no access or too many requests: more queries do not help.
+                                       StatusCode: null or (> HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError)
+                                   }))
         {
-            // The query can be too heavy. If something else is wrong, the separate queries report it.
+            // The query can be too heavy, or the response is empty or has another shape than expected.
+            // If something else is wrong, the separate queries report it.
             if (includeDebugOutput)
                 AnsiConsole.WriteLine($"The combined query failed: {ex.Message}");
         }
@@ -1181,10 +1183,9 @@ public class AzureCostApiRetriever : ICostRetriever
                 forecastCurrency = forecastSpend.GetProperty("unit").GetString();
             }
 
-            List<Notification> notifications = null;
+            List<Notification> notifications = [];
             if (properties.TryGetProperty("notifications", out var notificationsElement))
             {
-                notifications = new List<Notification>();
                 foreach (var notificationProperty in notificationsElement.EnumerateObject())
                 {
                     var enabled = notificationProperty.Value.GetProperty("enabled").GetBoolean();
@@ -1196,7 +1197,7 @@ public class AzureCostApiRetriever : ICostRetriever
                     var contactRoles = notificationProperty.Value.GetProperty("contactRoles").EnumerateArray()
                         .Select(x => x.GetString()).ToList();
 
-                    List<string> contactGroups = null;
+                    List<string> contactGroups = [];
                     if (notificationProperty.Value.TryGetProperty("contactGroups", out var contactGroupsElement))
                     {
                         contactGroups = contactGroupsElement.EnumerateArray().Select(x => x.GetString()).ToList();
