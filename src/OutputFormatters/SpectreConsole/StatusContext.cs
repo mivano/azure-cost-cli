@@ -21,13 +21,14 @@ public class StatusContext
     private readonly ProgressContext _context;
     private readonly ProgressTask? _task;
     private readonly SpinnerColumn _spinnerColumn;
+    private string? _status;
 
     /// <summary>
-    /// Gets or sets the current status.
+    /// Gets or sets the current status. This is plain text: markup is escaped, as it can contain names from Azure.
     /// </summary>
     public string Status
     {
-        get => _task?.Description;
+        get => _status ?? _task?.Description;
         set => SetStatus(value);
     }
 
@@ -78,7 +79,8 @@ public class StatusContext
 
         if (_task is not null)
         {
-            _task.Description = status;
+            _status = status;
+            _task.Description = status.EscapeMarkup();
         }
     }
 
