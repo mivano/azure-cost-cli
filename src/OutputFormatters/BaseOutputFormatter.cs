@@ -27,6 +27,21 @@ public abstract class BaseOutputFormatter
     /// <summary>The clock for "today" in the totals. Tests replace it.</summary>
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>
+    /// Returns each resource once, with the total of its meters. The rows are sorted per meter, so sort again by the totals.
+    /// </summary>
+    protected static IEnumerable<CostResourceItem> MergeMeters(CostByResourceSettings settings, IEnumerable<CostResourceItem> rows)
+    {
+        var resources = CostResourceAggregator.AggregateByResource(rows);
+        double Cost(CostResourceItem resource) => settings.UseUSD ? resource.CostUSD : resource.Cost;
+        return settings.Sort.ToLowerInvariant() switch
+        {
+            "cost" => resources.OrderByDescending(Cost),
+            "cost-asc" => resources.OrderBy(Cost),
+            _ => resources
+        };
+    }
+
     public abstract Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails);
 
     public abstract Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,

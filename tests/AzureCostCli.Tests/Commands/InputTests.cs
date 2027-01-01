@@ -60,7 +60,9 @@ public class InputTests
     [InlineData("budgets", "-o", "text")]
     public async Task OtherOutput_IsTheSameAsWithoutInput(string command, params string[] options)
     {
-        string[] scope = ["-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-03"];
+        // Budgets have their own period.
+        string[] period = command == "budgets" ? [] : ["--from", "2026-11-01", "--to", "2026-11-03"];
+        string[] scope = ["-s", Subscription, .. period];
 
         var expected = await CommandRunner.Run(CreateRetriever(), [command, .. scope, .. options]);
         // The file only has the budgets when that chart is given.

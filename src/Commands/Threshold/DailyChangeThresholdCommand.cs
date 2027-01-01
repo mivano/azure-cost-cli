@@ -1,5 +1,6 @@
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands.Threshold;
@@ -11,6 +12,13 @@ namespace AzureCostCli.Commands.Threshold;
 public class DailyChangeThresholdCommand : BaseThresholdCommand<ThresholdSettings>
 {
     public DailyChangeThresholdCommand(ICostRetriever costRetriever) : base(costRetriever) { }
+
+    public override ValidationResult Validate(CommandContext context, ThresholdSettings settings)
+    {
+        var optionsResult = CommandHelpers.RefuseOptions(context, CommandHelpers.PeriodOptions,
+            "daily-change, as it always compares today with yesterday (UTC).");
+        return optionsResult.Successful ? base.Validate(context, settings) : optionsResult;
+    }
 
     public override async Task<int> ExecuteAsync(CommandContext context, ThresholdSettings settings,
         CancellationToken cancellationToken)

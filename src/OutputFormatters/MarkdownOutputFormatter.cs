@@ -215,7 +215,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
                 Console.WriteLine();
                 Console.WriteLine(
                     "| ResourceName | ResourceType | Location | ResourceGroupName | Amount |");
-                Console.WriteLine("|---|---|---|---|---|---|---|---:|");
+                Console.WriteLine("|---|---|---|---|---:|");
             }
 
             foreach (var cost in resources)
