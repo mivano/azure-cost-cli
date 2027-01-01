@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
@@ -23,6 +24,23 @@ namespace AzureCostCli.Tests.Commands;
 /// <summary>Runs commands with real command line arguments, and returns what they write.</summary>
 internal static class CommandRunner
 {
+    /// <summary>
+    /// Runs the real tool in its own process, to check what Program.cs does. Use --demo or --input, so that it never
+    /// needs Azure. An error gives exit code -1, which is 255 on Linux and macOS.
+    /// </summary>
+    public static async Task<(int ExitCode, string Output, string Error)> RunProgram(params string[] args)
+    {
+        var start = new ProcessStartInfo("dotnet", [typeof(CostSettings).Assembly.Location, .. args])
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, error);
+    }
+
     public static async Task<(int ExitCode, string Output, string Error)> Run(ICostRetriever retriever, string[] args,
         string? standardInput = null, string culture = "")
     {

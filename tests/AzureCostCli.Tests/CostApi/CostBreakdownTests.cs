@@ -142,7 +142,7 @@ public class CostBreakdownTests
         var azure = new FakeAzure((path, body) => RespondWithCosts(path, body, tooLarge));
         var settings = new DiffSettings
         {
-            Subscription = FakeAzure.SubscriptionId, Output = OutputFormat.Json, Quiet = true,
+            Subscription = FakeAzure.SubscriptionId, Output = OutputFormat.Json, Quiet = true, UseUSD = true, // the breakdown has several currencies
             SourceFrom = new DateOnly(2024, 1, 1), SourceTo = new DateOnly(2024, 1, 31),
             From = new DateOnly(2024, 2, 1), To = new DateOnly(2024, 2, 29)
         };

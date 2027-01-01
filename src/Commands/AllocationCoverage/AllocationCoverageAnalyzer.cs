@@ -51,9 +51,7 @@ public static class AllocationCoverageAnalyzer
             throw new ArgumentOutOfRangeException(nameof(top), "Top must be 0 or greater.");
 
         var items = resources as IList<CostResourceItem> ?? resources.ToList();
-        var currency = useUsd
-            ? "USD"
-            : items.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.Currency))?.Currency ?? "USD";
+        var currency = CommandHelpers.GetCurrencyOfTotal(items, useUsd);
 
         double totalBilledCost = 0;
         double taggedCost = 0;

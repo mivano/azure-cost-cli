@@ -34,6 +34,12 @@ if (args.SkipWhile(a => a != "--").Skip(1).FirstOrDefault() is { } ignored)
   return -1;
 }
 
+if (OptionValues.FindError(args) is { } missingValue)
+{
+  Console.Error.WriteLine($"Error: {missingValue}");
+  return -1;
+}
+
 // Setup the DI
 var registrations = new ServiceCollection();
 

@@ -97,6 +97,10 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
             .WriteCostByResource(settings, outputResources, totalCount, totalCost, currency, totals);
 
         // Check cost threshold after output
-        return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
+        if (settings.FailIfOver == null)
+            return 0;
+
+        return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver,
+            CommandHelpers.GetCurrencyOfTotal(allResources, settings.UseUSD));
     }
 }

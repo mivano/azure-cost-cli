@@ -1,3 +1,4 @@
+using AzureCostCli.CostApi;
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -107,6 +108,39 @@ public static class CommandHelpers
     public static void WarnForecastLacksUsd(bool isFile) =>
         WaitNotifier.Write("Warning: the forecast is left out, as it has no amounts in US dollars." +
                            (isFile ? " Files of earlier versions do not have these. Create the file again to include the forecast." : ""));
+
+    public static string GetCurrencyOfTotal(IEnumerable<CostItem> costs, bool useUsd) =>
+        GetCurrencyOfTotal(costs.Select(c => (c.Currency, c.Cost, c.CostUsd)), useUsd);
+
+    public static string GetCurrencyOfTotal(IEnumerable<CostNamedItem> costs, bool useUsd) =>
+        GetCurrencyOfTotal(costs.Select(c => (c.Currency, c.Cost, c.CostUsd)), useUsd);
+
+    public static string GetCurrencyOfTotal(IEnumerable<CostDailyItem> costs, bool useUsd) =>
+        GetCurrencyOfTotal(costs.Select(c => (c.Currency, c.Cost, c.CostUsd)), useUsd);
+
+    public static string GetCurrencyOfTotal(IEnumerable<CostResourceItem> costs, bool useUsd) =>
+        GetCurrencyOfTotal(costs.Select(c => (c.Currency, c.Cost, c.CostUSD)), useUsd);
+
+    /// <summary>
+    /// Returns the currency of the sum of the costs. Fails when they are in different currencies, as the sum would be
+    /// wrong, and so would every check on it. Rows without costs or without a currency do not count.
+    /// </summary>
+    private static string GetCurrencyOfTotal(IEnumerable<(string Currency, double Cost, double CostUsd)> costs, bool useUsd)
+    {
+        if (useUsd)
+            return "USD";
+
+        var rows = costs.Where(c => !string.IsNullOrWhiteSpace(c.Currency)).ToList();
+        var currencies = rows.Where(c => c.Cost != 0 || c.CostUsd != 0).Select(c => c.Currency)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (currencies.Count > 1)
+            throw new InvalidOperationException(
+                $"The costs are in different currencies ({string.Join(", ", currencies)}) and cannot be added. " +
+                "Use --useUSD to show them in US dollars.");
+
+        return currencies.FirstOrDefault() ?? rows.FirstOrDefault().Currency ?? "USD";
+    }
 
     /// <summary>
     /// Checks whether total cost exceeds the configured threshold.

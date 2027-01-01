@@ -140,8 +140,11 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
             .WriteAccumulatedCost(settings, accumulatedCost);
 
         // Check cost threshold after output
+        if (settings.FailIfOver == null)
+            return 0;
+
         var totalCost = accumulatedCost.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var currency = settings.UseUSD ? "USD" : accumulatedCost.Costs.FirstOrDefault()?.Currency ?? "USD";
+        var currency = CommandHelpers.GetCurrencyOfTotal(accumulatedCost.Costs, settings.UseUSD);
         return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
     }
 

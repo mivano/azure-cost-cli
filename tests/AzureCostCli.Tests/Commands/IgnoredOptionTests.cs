@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
@@ -40,20 +39,11 @@ public class IgnoredOptionTests
     [InlineData("'--fail-if-over' has no effect after --", "--", "--fail-if-over", "5")]
     public async Task Program_RefusesOptionsWithoutEffect(string message, params string[] options)
     {
-        // Runs the real tool, as the parser is set up in Program.cs.
-        var start = new ProcessStartInfo("dotnet",
-            [typeof(CostSettings).Assembly.Location, "accumulatedCost", "--demo", "--quiet", .. options])
-        {
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = await process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        var result = await CommandRunner.RunProgram(["accumulatedCost", "--demo", "--quiet", .. options]);
 
-        process.ExitCode.ShouldNotBe(0);
-        error.ShouldContain(message);
-        (await output).ShouldBeEmpty();
+        result.ExitCode.ShouldNotBe(0);
+        result.Error.ShouldContain(message);
+        result.Output.ShouldBeEmpty();
     }
 
     [Fact]

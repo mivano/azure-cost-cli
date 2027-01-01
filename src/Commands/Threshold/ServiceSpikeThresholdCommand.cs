@@ -41,9 +41,7 @@ public class ServiceSpikeThresholdCommand : BaseThresholdCommand<ThresholdSettin
             (currentServices, previousServices) = (currentServices.InUsd(), previousServices.InUsd());
         }
 
-        var currency = settings.UseUSD ? "USD" : (currentServices.FirstOrDefault()?.Currency
-                       ?? previousServices.FirstOrDefault()?.Currency
-                       ?? "USD");
+        var currency = CommandHelpers.GetCurrencyOfTotal(currentServices.Concat(previousServices), settings.UseUSD);
 
         // Check every service; exceeded if any service's cost increase breaches the threshold.
         var changes = currentServices.Select(svc =>

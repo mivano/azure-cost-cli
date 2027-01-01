@@ -41,7 +41,7 @@ public class WeeklyAverageThresholdCommand : BaseThresholdCommand<ThresholdSetti
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(costs);
 
-        var currency = settings.UseUSD ? "USD" : (costs.FirstOrDefault()?.Currency ?? "USD");
+        var currency = CommandHelpers.GetCurrencyOfTotal(costs, settings.UseUSD);
 
         var total = costs.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
         var average = costs.Count > 0 ? total / 7.0 : 0.0;
