@@ -29,6 +29,10 @@ public static class PortalLink
         if (!resourceId.StartsWith("/subscriptions/", StringComparison.OrdinalIgnoreCase))
             return null;
 
+        // The subscription of the demo data does not exist.
+        if (resourceId.StartsWith($"/subscriptions/{DemoCostRetriever.SubscriptionId}/", StringComparison.OrdinalIgnoreCase))
+            return null;
+
         var portal = GetPortalAddress(costApiAddress);
         if (portal == null)
             return null;

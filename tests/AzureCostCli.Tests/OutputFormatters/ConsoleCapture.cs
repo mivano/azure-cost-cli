@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -7,6 +8,13 @@ namespace AzureCostCli.Tests.OutputFormatters;
 /// <summary>Captures console output, independent of the culture and the terminal in which the tests run.</summary>
 internal static class ConsoleCapture
 {
+    /// <summary>
+    /// Creates the default console before a test redirects Console.Out. AnsiConsole creates it on first use and keeps the
+    /// writer, so otherwise it can stay bound to the disposed writer of the first test.
+    /// </summary>
+    [ModuleInitializer]
+    internal static void CreateDefaultConsole() => _ = AnsiConsole.Console;
+
     public static string Render(IRenderable renderable, int width, bool color = false, bool unicode = true, bool ansi = true) =>
         Run(width, color, () =>
         {
