@@ -175,7 +175,23 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 });
         }
 
-        if (!settings.UseUSD)
+        if (settings.UseUSD)
+        {
+            UsdCosts.ThrowIfMissing(accumulatedCostSource.Costs);
+            UsdCosts.ThrowIfMissing(accumulatedCostTarget.Costs);
+
+            // The JSON output has the differences in both currencies. That is not possible with several billing currencies.
+            var isMixed = settings.Output is OutputFormat.Json or OutputFormat.Jsonc && UsdCosts.HasSeveralCurrencies(
+                accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs).Select(c => c.Currency));
+            if (isMixed || CommandHelpers.ShowsOnlyUsd(settings))
+            {
+                if (isMixed && (accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd))
+                    CommandHelpers.WarnForecastLacksUsd(!settings.HasSourceDates);
+                accumulatedCostSource = accumulatedCostSource.InUsd();
+                accumulatedCostTarget = accumulatedCostTarget.InUsd();
+            }
+        }
+        else
         {
             var currencies = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs)
                 .Select(c => c.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -221,7 +237,10 @@ public class DiffCommand : AsyncCommand<DiffSettings>
             status => ctx.Status = status);
 
         return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
-            breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts);
+            breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
+        {
+            ForecastLacksUsd = forecastedCosts.Count > 0 && _costRetriever.ForecastLacksUsd
+        };
     }
 
     private async Task<AccumulatedCostDetails> ReadAccumulatedCost(string file)

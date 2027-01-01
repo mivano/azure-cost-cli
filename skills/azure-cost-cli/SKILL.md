@@ -59,7 +59,7 @@ azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-0
 
 Names are case-sensitive, also in `--query` (JMESPath).
 
-- `accumulatedCost`: object with `totals` (`todaysCost`, `yesterdayCost`, `lastSevenDaysCost`, `lastThirtyDaysCost`, `totalCostInTimeframe`, `anchorDate`: the day the first four count back from, today (UTC), or the last day with costs when the period has ended), `cost[]` and `forecastedCosts[]` (`Date`, `Cost`, `Currency`, `CostUsd`), `byServiceNames[]` (`ServiceName`), `ByLocation[]` (`Location`), `ByResourceGroup[]` (`ResourceGroup`), `subscription`, `query`.
+- `accumulatedCost`: object with `totals` (`todaysCost`, `yesterdayCost`, `lastSevenDaysCost`, `lastThirtyDaysCost`, `totalCostInTimeframe`, `anchorDate`: the day the first four count back from, today (UTC), or the last day with costs when the period has ended), `cost[]` and `forecastedCosts[]` (`Date`, `Cost`, `Currency`, `CostUsd`), `forecastHasCostUsd` (when false or missing, do not use `CostUsd` of the forecast), `byServiceNames[]` (`ServiceName`), `ByLocation[]` (`Location`), `ByResourceGroup[]` (`ResourceGroup`), `subscription`, `query`.
 - `dailyCosts`: list of days with `Date`, `Dimension` and `Items[]` (`Name`, `Cost`, `Currency`, `CostUsd`).
 - `costByResource`: list with `ResourceId`, `ResourceType`, `ResourceGroupName`, `ServiceName`, `Meter`, `Tags`, `Cost`, `CostUSD`, `Currency`. There is a row per meter, so add them up per `ResourceId`. Ignore case when you compare a `ResourceId`, as Azure returns the same ID in different cases. With `--exclude-meter-details` there is one row per resource, with only the tags that all its rows share.
 - `costByTag`: object with tag, then value, then a list of resources. Use `-o text` for the totals per value.
@@ -71,7 +71,7 @@ Names are case-sensitive, also in `--query` (JMESPath).
 
 - **Recent days are incomplete.** Costs arrive 8 to 24 hours later, and up to 72 hours for pay-as-you-go. Never conclude that costs dropped from today or yesterday. End the period at least two days ago to compare, and compare periods of the same length.
 - **Actual or amortized.** The default `ActualCost` shows a reservation or savings plan on the day of purchase. `-m AmortizedCost` spreads it over the term. Say which one you used.
-- **Currency.** Always name it. Costs are in the billing currency, or in dollars with `--useUSD`. Do not add up different currencies.
+- **Currency.** Always name it. Costs are in the billing currency, or in dollars with `--useUSD`. The rows in JSON and CSV always have both (`Cost` with `Currency`, and the amount in dollars). Do not add up different currencies.
 - **Tags.** `(untagged)` costs belong to no value. Mention them. Tags only count from the moment they were set.
 - **Forecasts** are estimates by Azure. Costs exclude taxes, credits and support charges, so they can differ from the invoice.
 
@@ -83,7 +83,7 @@ azure-cost allocationCoverage --input resources.json --tag owner --min-coverage 
 azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-12-25 --fail-on-threshold -o json --quiet
 ```
 
-0 is OK, 1 is over the limit, and 255 (-1) is an error. `threshold forecast-deviation` gives 255 when there are costs but no forecast: read stderr to see whether Azure has none or the request failed. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
+0 is OK, 1 is over the limit, and 255 (-1) is an error. `threshold forecast-deviation` gives 255 when there are costs but no forecast: read stderr to see whether Azure has none or the request failed. With `--useUSD`, commands also give 255 when Azure has no amounts in dollars. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
 
 ## Errors
 

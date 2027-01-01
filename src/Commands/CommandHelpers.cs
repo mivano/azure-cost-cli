@@ -98,6 +98,17 @@ public static class CommandHelpers
     }
 
     /// <summary>
+    /// Whether the output only shows dollars. The JSON and CSV output keep the original rows, which have both amounts.
+    /// </summary>
+    public static bool ShowsOnlyUsd(CostSettings settings) =>
+        settings is { UseUSD: true, Output: OutputFormat.Console or OutputFormat.Text or OutputFormat.Markdown };
+
+    /// <summary>Tells on stderr that there is a forecast, but not in dollars.</summary>
+    public static void WarnForecastLacksUsd(bool isFile) =>
+        WaitNotifier.Write("Warning: the forecast is left out, as it has no amounts in US dollars." +
+                           (isFile ? " Files of earlier versions do not have these. Create the file again to include the forecast." : ""));
+
+    /// <summary>
     /// Checks whether total cost exceeds the configured threshold.
     /// Returns exit code 1 if exceeded, 0 otherwise. Writes a warning to stderr when exceeded.
     /// </summary>

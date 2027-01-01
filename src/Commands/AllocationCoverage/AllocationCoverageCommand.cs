@@ -50,6 +50,9 @@ public class AllocationCoverageCommand : AsyncCommand<AllocationCoverageSettings
                 settings.GetToDate());
         });
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(resources);
+
         var result = AllocationCoverageAnalyzer.Analyze(resources, settings);
 
         await _outputFormatters[settings.Output].WriteAllocationCoverage(settings, result);

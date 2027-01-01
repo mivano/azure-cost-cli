@@ -45,6 +45,12 @@ public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
             settings.GetFromDate(), settings.GetToDate(),
             false);
 
+        if (settings.UseUSD)
+        {
+            UsdCosts.ThrowIfMissing(dailyCost);
+            dailyCost = dailyCost.InUsd();
+        }
+
         var costAnalyzer = new CostAnalyzer(settings);
 
         var anomalies = costAnalyzer.AnalyzeCost(dailyCost.ToList());

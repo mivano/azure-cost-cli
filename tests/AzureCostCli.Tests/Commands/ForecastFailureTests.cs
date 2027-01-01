@@ -49,6 +49,21 @@ public class ForecastFailureTests
         message.ShouldNotContain("failed");
     }
 
+    [Fact]
+    public async Task ForecastDeviation_TellsThatThereIsNoForecast_ForAPeriodInThePast()
+    {
+        var requests = 0;
+        var message = await GetError(() =>
+        {
+            requests++;
+            return FakeAzure.Error(HttpStatusCode.BadRequest, "CantForecastOnThePast", "CantForecastOnThePast");
+        });
+
+        message.ShouldContain("Azure returned no forecast");
+        message.ShouldNotContain("failed");
+        requests.ShouldBe(1);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NoContent)]

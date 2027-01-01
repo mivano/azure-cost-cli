@@ -47,6 +47,12 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
                     settings.GetToDate());
             });
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(resources);
+
+        if (CommandHelpers.ShowsOnlyUsd(settings))
+            resources = resources.InUsd();
+
         // Sort resources (use USD cost when UseUSD is set so ordering matches displayed amounts)
         resources = settings.Sort.ToLowerInvariant() switch
         {
@@ -68,7 +74,7 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
             .Select(g => g.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost))
             .ToList();
         var totals = new ResourceTotals(perResource.Count(c => c > 0), perResource.Where(c => c > 0).Sum(), perResource.Where(c => c < 0).Sum());
-        var currency = allResources.FirstOrDefault()?.Currency ?? "USD";
+        var currency = settings.UseUSD ? "USD" : allResources.FirstOrDefault()?.Currency ?? "USD";
 
         // Apply top filter at the resource level so that all meter-detail rows
         // for a selected resource are kept in the output.

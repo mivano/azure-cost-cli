@@ -31,6 +31,9 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
             settings.Debug, settings.GetScope, settings.Filter, settings.Metric,
             settings.Timeframe, from, to)).ToList();
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(actualCosts);
+
         var currency = settings.UseUSD ? "USD" : (actualCosts.FirstOrDefault()?.Currency
                        ?? forecastedCosts.FirstOrDefault()?.Currency
                        ?? "USD");
@@ -51,6 +54,11 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
             throw new InvalidOperationException(
                 "Cannot check the forecast deviation, as Azure returned no forecast. " +
                 "Azure gives no forecast for a period in the past, or when there is too little usage to base it on.");
+
+        if (settings.UseUSD && actual > 0 && CostRetriever.ForecastLacksUsd)
+            throw new InvalidOperationException(
+                "Cannot check the forecast deviation in US dollars, as Azure returned the forecast without amounts in US dollars. " +
+                "Run the command without --useUSD.");
 
         double deviationPct = forecast == 0
             ? (actual > 0 ? 100.0 : 0.0)
