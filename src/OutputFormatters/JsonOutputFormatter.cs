@@ -84,7 +84,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD")
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null)
     {
         WriteJson(settings, resources);
         

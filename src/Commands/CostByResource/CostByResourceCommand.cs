@@ -60,8 +60,14 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
 
         // Materialize to get total count/cost before truncating
         var allResources = resources.ToList();
-        var totalCount = allResources.Select(r => r.ResourceId).Distinct().Count();
+        // Resource IDs are case-insensitive in Azure, and the charts group them that way too.
+        var totalCount = allResources.Select(r => r.ResourceId ?? string.Empty).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         var totalCost = allResources.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost);
+        var perResource = allResources
+            .GroupBy(r => r.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost))
+            .ToList();
+        var totals = new ResourceTotals(perResource.Count(c => c > 0), perResource.Where(c => c > 0).Sum(), perResource.Where(c => c < 0).Sum());
         var currency = allResources.FirstOrDefault()?.Currency ?? "USD";
 
         // Apply top filter at the resource level so that all meter-detail rows
@@ -71,17 +77,18 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
         {
             var topResourceIds = new HashSet<string>(
                 allResources
-                    .GroupBy(r => r.ResourceId ?? string.Empty)
+                    .GroupBy(r => r.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                     .OrderByDescending(g => g.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost))
                     .Take(settings.Top)
-                    .Select(g => g.Key));
+                    .Select(g => g.Key),
+                StringComparer.OrdinalIgnoreCase);
 
             outputResources = allResources.Where(r => topResourceIds.Contains(r.ResourceId ?? string.Empty));
         }
 
         // Write the output
         await _outputFormatters[settings.Output]
-            .WriteCostByResource(settings, outputResources, totalCount, totalCost, currency);
+            .WriteCostByResource(settings, outputResources, totalCount, totalCost, currency, totals);
 
         // Check cost threshold after output
         return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
