@@ -83,7 +83,7 @@ azure-cost allocationCoverage --input resources.json --tag owner --min-coverage 
 azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-12-25 --fail-on-threshold -o json --quiet
 ```
 
-0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
+0 is OK, 1 is over the limit, and 255 (-1) is an error. `threshold forecast-deviation` gives 255 when there are costs but no forecast: read stderr to see whether Azure has none or the request failed. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
 
 ## Errors
 
