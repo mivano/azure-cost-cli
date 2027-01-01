@@ -174,9 +174,12 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool (UTC), and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today. Azure usually has no costs for today yet, so "Today" is then 0 in the `json`, `text` and `markdown` output.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" only include days in the chosen period. The day they count back from depends on the period:
 
-When the period ended more than 29 days ago (`--to` or `TheLastMonth`), these totals count back from the last day of the period instead (for `TheLastMonth`, the last day with costs). The `json` output shows the day they count from as `totals.anchorDate` (`diff -o json` has it too), and `text` and `markdown` use the dates (`2026-03-31`) instead of "Today" and "Yesterday". The `console` output counts from the last day with costs when that is before today.
+- The period is still running: today (UTC). Azure usually has no costs for today yet, so "Today" is then 0.
+- The period has ended (`--to` is before today, or `TheLastMonth`): the last day with costs. `text` and `markdown` then show the dates (`2026-03-31`) instead of "Today" and "Yesterday".
+
+The `json` output has this day as `totals.anchorDate`. The `console` output always counts from the last day with costs. `diff -o json` always counts from today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 
@@ -602,7 +605,7 @@ azure-cost costByTag --input resources.json --tag owner
 - Options for the request, such as the scope, the period, `--filter`, `--metric` and `--dimension`, belong in the first call. With `--input` they give an error.
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
-- "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, which is the day you made the file, or the end of the period for a file made for a period that ended more than 29 days before, so the totals stay the same. Files from earlier versions count from the earlier of `query.to` and the last day with costs when that is more than 29 days ago, and from the day you read the file otherwise.
+- "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, so they stay the same when you read the file later. For files of earlier versions, which do not have it, they count from the last day with costs.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.
