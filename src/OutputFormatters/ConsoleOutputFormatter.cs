@@ -275,7 +275,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             var tree = new Tree("Cost by resources");
             tree.Guide(TreeGuide.Line);
 
-            foreach (var resource in resources)
+            var meters = resources.ToLookup(a => a.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            foreach (var resource in MergeMeters(settings, resources))
             {
                 var table = new Table()
                     .Border(TableBorder.SimpleHeavy)
@@ -306,9 +307,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Meter")
                     .AddColumn("Cost", column => column.RightAligned());
 
-                foreach (var metered in resources
-                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
-                             .OrderByDescending(a => a.Cost))
+                foreach (var metered in meters[resource.ResourceId].OrderByDescending(a => a.Cost))
                 {
                     subTable.AddRow(new Markup(metered.ServiceName.EscapeMarkup()),
                         new Markup(metered.ServiceTier.EscapeMarkup()),

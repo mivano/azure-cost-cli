@@ -91,7 +91,8 @@ public class TextOutputFormatter : BaseOutputFormatter
             Console.WriteLine();
         }
 
-        foreach (var resource in resources)
+        var meters = resources.ToLookup(a => a.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+        foreach (var resource in settings.ExcludeMeterDetails ? resources : MergeMeters(settings, resources))
         {
             if (settings.UseUSD)
             {
@@ -107,12 +108,10 @@ public class TextOutputFormatter : BaseOutputFormatter
 
             if (settings.ExcludeMeterDetails == false)
             {
-                foreach (var metered in resources
-                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
-                             .OrderByDescending(a => a.Cost))
+                foreach (var metered in meters[resource.ResourceId].OrderByDescending(a => a.Cost))
                 {
                     Console.WriteLine(
-                        $"  + {metered.ServiceName} \t {metered.ServiceTier} \t {metered.Meter} \t {(settings.UseUSD ? metered.CostUSD : metered.Cost):N2} {metered.Currency}");
+                        $"  + {metered.ServiceName} \t {metered.ServiceTier} \t {metered.Meter} \t {(settings.UseUSD ? metered.CostUSD : metered.Cost):N2} {(settings.UseUSD ? "USD" : metered.Currency)}");
                 }
             }
 
