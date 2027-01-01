@@ -57,7 +57,6 @@ public class InputTests
     [InlineData("costByResource", "--exclude-meter-details")]
     [InlineData("costByResource", "-o", "text")]
     [InlineData("budgets", "--chart", "table")]
-    [InlineData("budgets", "--chart", "gauge")]
     [InlineData("budgets", "-o", "text")]
     public async Task OtherOutput_IsTheSameAsWithoutInput(string command, params string[] options)
     {
@@ -71,6 +70,18 @@ public class InputTests
 
         expected.Output.ShouldNotBeEmpty();
         actual.Output.ShouldBe(expected.Output);
+    }
+
+    [Fact]
+    public async Task BudgetGauge_DoesNotCompareTheFileWithToday()
+    {
+        var json = await CommandRunner.Run(CreateRetriever(), ["budgets", "-s", Subscription, "-o", "json"]);
+
+        var actual = await CommandRunner.Run(NoAzure, ["budgets", "--input", "-", "--chart", "gauge"], json.Output);
+
+        actual.Output.ShouldContain("Spent 0.30 EUR of 40.00 EUR");
+        actual.Output.ShouldNotContain("pace");
+        actual.Output.ShouldNotContain("Even spending");
     }
 
     [Fact]

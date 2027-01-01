@@ -327,7 +327,7 @@ azure-cost budgets
 
 The status is **OK** below 80% of the budget, **AT-RISK** from 80%, and **EXCEEDED** from 100%.
 
-`--chart gauge` shows the spending, and the forecast in a lighter shade. The arrow shows where you would be when you spend the same amount every day. It is left out when the start of the budget period is not known, such as for budgets per billing month.
+`--chart gauge` shows the spending, and the forecast in a lighter shade. The arrow shows where you would be when you spend the same amount every day. It is left out when the start of the budget period is not known, such as for budgets per billing month, and with `--input`, as the file does not tell when it was saved.
 
 ![Bar for each budget with the spending, the forecast and an arrow for an even pace.](docs/screenshots/budgets-gauge.png)
 
