@@ -44,9 +44,18 @@ public class ChartWidgetTests
 
         var steps = chart.GetVisibleSteps();
 
-        steps.Select(s => s.Label).ShouldBe(["A", "B", "Others (3)"]);
+        steps.Select(s => s.Label).ShouldBe(["A", "B", "Others (2)"]);
         steps[2].Change.ShouldBe(3);
         (chart.StartValue + steps.Sum(s => s.Change)).ShouldBe(chart.EndValue);
+    }
+
+    [Fact]
+    public void Waterfall_CountsSmallChanges_WhenTheyAddUp()
+    {
+        // The last one is the rounding noise of adding up the same costs.
+        var chart = CreateWaterfall(100, ("A", 40), ("B", 0.004), ("C", 0.003), ("Same", 0), ("Noise", -5.5e-17));
+
+        chart.GetVisibleSteps().Select(s => s.Label).ShouldBe(["A", "Others (2)"]);
     }
 
     [Fact]
@@ -92,6 +101,21 @@ public class ChartWidgetTests
         Numbers(lines[1]).ShouldBe([1, 8, 15, 22, 29]);
         Numbers(lines[7]).ShouldBe([7, 14, 21, 28]);
         Enumerable.Range(1, 7).SelectMany(i => Numbers(lines[i])).Order().ShouldBe(Enumerable.Range(1, 30));
+    }
+
+    [Theory]
+    [InlineData("2026-09-28", "2026-10-31", "Sep  Oct")] // The first of October is in the first week.
+    [InlineData("2026-10-01", "2026-11-14", "Oct                      Nov")]
+    [InlineData("2026-10-20", "2026-11-14", "Oct       Nov")]
+    [InlineData("2026-10-25", "2026-11-14", "Oct  Nov")]
+    public void Calendar_NamesEveryMonth(string from, string to, string expected)
+    {
+        var chart = new CalendarHeatmap();
+        var last = DateOnly.ParseExact(to, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        for (var date = DateOnly.ParseExact(from, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); date <= last; date = date.AddDays(1))
+            chart.Values[date] = 1;
+
+        Lines(chart)[0].Trim().ShouldBe(expected);
     }
 
     [Fact]
@@ -200,6 +224,17 @@ public class ChartWidgetTests
         lines.ShouldContain(l => l.Contains("Projected"));
         lines[13].ShouldEndWith("▒");
         lines.ShouldAllBe(l => l.Length <= 80);
+    }
+
+    [Fact]
+    public void AreaChart_ShowsEveryCharacterOfALineLabel()
+    {
+        var chart = new AreaChart { Points = { new("a", 1), new("b", 2) }, Lines = { new("予算👩‍💻 limit: 1.50", 1.5) } };
+
+        var line = Lines(chart).Single(l => l.Contains('─') && !l.Contains('└'));
+
+        line.ShouldContain("─ 予算👩‍💻 limit: 1.50 ─");
+        new Segment(line).CellCount().ShouldBe(Lines(chart).Where(l => l.Contains('│')).Max(l => new Segment(l).CellCount()));
     }
 
     // ---- Gauge ----

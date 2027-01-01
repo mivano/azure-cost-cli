@@ -79,7 +79,7 @@ public class CostByResourceTopTests
         var output = await Run(IssueExample(), "--chart", "treemap", "--top", "3");
 
         output.ShouldContain("not in the chart: -60.00 EUR");
-        output.ShouldContain("Shows the top 3 of 10 resources");
+        output.ShouldContain("Shows the top 3 of 9 resources");
     }
 
     [Fact]

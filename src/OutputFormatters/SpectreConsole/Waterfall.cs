@@ -52,7 +52,12 @@ public sealed class Waterfall : Renderable
         var visible = sorted.Take(keep).OrderByDescending(s => s.Change).ToList();
         var rest = sorted.Skip(keep).ToList();
         if (rest.Any(s => Math.Abs(s.Change) >= MinimumChange) || Math.Abs(rest.Sum(s => s.Change)) >= MinimumChange)
-            visible.Add(new WaterfallStep($"{OthersLabel} ({rest.Count})", rest.Sum(s => s.Change)));
+        {
+            // Items that stay the same are no changes. Adding up their costs can leave a tiny difference.
+            var count = rest.Count(s => Math.Abs(s.Change) > 1e-6);
+            visible.Add(new WaterfallStep($"{OthersLabel} ({count})", rest.Sum(s => s.Change)));
+        }
+
         return visible;
     }
 
