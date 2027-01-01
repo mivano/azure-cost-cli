@@ -112,11 +112,22 @@ public class CostSettings : LogCommandSettings, ICostSettings
     /// <summary>Whether the command has a total to check with --fail-if-over.</summary>
     protected virtual bool SupportsFailIfOver => false;
 
-    public override ValidationResult Validate() =>
-        FailIfOver.HasValue && !SupportsFailIfOver
+    public override ValidationResult Validate()
+    {
+        // The parser also accepts numbers, such as --chart 7, and would then silently use the default.
+        foreach (var property in GetType().GetProperties().Where(p => p.PropertyType.IsEnum))
+        {
+            var value = property.GetValue(this)!;
+            if (!Enum.IsDefined(property.PropertyType, value))
+                return ValidationResult.Error($"'{value}' is not a valid value for --{property.Name.ToLowerInvariant()}. " +
+                                              $"Use one of: {string.Join(", ", Enum.GetNames(property.PropertyType))}.");
+        }
+
+        return FailIfOver.HasValue && !SupportsFailIfOver
             ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
                                      "To check changes in the costs, use the threshold commands.")
             : ValidationResult.Success();
+    }
     
     /// <summary>
     /// Automatically sets the timeframe to Custom if a From or To date is explicitly provided.

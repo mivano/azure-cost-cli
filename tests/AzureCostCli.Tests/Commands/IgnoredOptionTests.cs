@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Diff;
+using AzureCostCli.Commands.Regions;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
 using AzureCostCli.Tests.OutputFormatters;
@@ -18,14 +19,30 @@ namespace AzureCostCli.Tests.Commands;
 public class IgnoredOptionTests
 {
     private static readonly ICostRetriever NoAzure = new Mock<ICostRetriever>(MockBehavior.Strict).Object;
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
-    [Fact]
-    public async Task Program_RefusesAMistypedOption()
+    /// <summary>Runs a check that uses the current date, again when midnight (UTC) passes during it.</summary>
+    private static void OnOneDay(Action<DateOnly> check)
+    {
+        var today = Today;
+        try
+        {
+            check(today);
+        }
+        catch when (Today != today)
+        {
+            check(Today);
+        }
+    }
+
+    [Theory]
+    [InlineData("Unknown option 'fail-if-ovr'", "--fail-if-ovr", "5")]
+    [InlineData("'--fail-if-over' has no effect after --", "--", "--fail-if-over", "5")]
+    public async Task Program_RefusesOptionsWithoutEffect(string message, params string[] options)
     {
         // Runs the real tool, as the parser is set up in Program.cs.
         var start = new ProcessStartInfo("dotnet",
-            [typeof(CostSettings).Assembly.Location, "accumulatedCost", "--demo", "--quiet", "--fail-if-ovr", "5"])
+            [typeof(CostSettings).Assembly.Location, "accumulatedCost", "--demo", "--quiet", .. options])
         {
             RedirectStandardOutput = true, RedirectStandardError = true
         };
@@ -35,31 +52,31 @@ public class IgnoredOptionTests
         await process.WaitForExitAsync();
 
         process.ExitCode.ShouldNotBe(0);
-        error.ShouldContain("Unknown option 'fail-if-ovr'");
+        error.ShouldContain(message);
         (await output).ShouldBeEmpty();
     }
 
     [Fact]
-    public void From_WithoutTo_RunsUntilToday()
+    public void From_WithoutTo_RunsUntilToday() => OnOneDay(today =>
     {
-        var settings = new CostSettings { From = Today.AddDays(-3) };
+        var settings = new CostSettings { From = today.AddDays(-3) };
 
         CommandHelpers.ValidateTimeframe(settings).Successful.ShouldBeTrue();
 
         settings.Timeframe.ShouldBe(TimeframeType.Custom);
-        (settings.GetFromDate(), settings.GetToDate()).ShouldBe((Today.AddDays(-3), Today));
-    }
+        (settings.GetFromDate(), settings.GetToDate()).ShouldBe((today.AddDays(-3), today));
+    });
 
     [Fact]
-    public void To_WithoutFrom_StartsInThePreviousMonth()
+    public void To_WithoutFrom_StartsInThePreviousMonth() => OnOneDay(today =>
     {
-        var settings = new CostSettings { To = Today };
+        var settings = new CostSettings { To = today };
 
         CommandHelpers.ValidateTimeframe(settings).Successful.ShouldBeTrue();
 
         settings.Timeframe.ShouldBe(TimeframeType.Custom);
-        settings.GetFromDate().ShouldBe(new DateOnly(Today.Year, Today.Month, 1).AddMonths(-1));
-    }
+        settings.GetFromDate().ShouldBe(new DateOnly(today.Year, today.Month, 1).AddMonths(-1));
+    });
 
     [Fact]
     public void To_BeforeTheDefaultStart_ExplainsTheDefault() =>
@@ -110,6 +127,7 @@ public class IgnoredOptionTests
     [InlineData("budgets")]
     [InlineData("diff")]
     [InlineData("detectAnomalies")]
+    [InlineData("regions")]
     [InlineData("threshold", "daily-change", "--percentage", "5")]
     public async Task FailIfOver_IsRefused_WhenThereIsNoTotal(params string[] command)
     {
@@ -117,6 +135,85 @@ public class IgnoredOptionTests
             CommandRunner.Run(NoAzure, [.. command, "--demo", "--fail-if-over", "5"]));
 
         exception.Message.ShouldContain("does not support --fail-if-over");
+    }
+
+    public static TheoryData<string, string> OptionsWithoutEffect()
+    {
+        string[] period = ["--timeframe MonthToDate", "-t Custom", "--from 2026-11-01", "--to=2026-11-30"];
+        string[] query = [.. period, "--filter owner=a", "--metric AmortizedCost", "-m ActualCost"];
+        var data = new TheoryData<string, string>();
+        foreach (var option in query)
+        {
+            data.Add("budgets", option);
+            data.Add("regions", option);
+            data.Add("diff --compare-from a.json --compare-to b.json", option);
+        }
+        foreach (var option in period)
+        {
+            data.Add("threshold daily-change --percentage 5", option);
+            data.Add("threshold weekly-average --fixed-amount 5", option);
+        }
+        data.Add("what-if region", "-t MonthToDate");
+        data.Add("what-if devtest", "--timeframe BillingMonthToDate");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(OptionsWithoutEffect))]
+    public async Task OptionsWithoutEffect_AreRefused(string command, string option)
+    {
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
+            CommandRunner.Run(NoAzure, [.. command.Split(' '), .. option.Split(' '), "-s", Guid.NewGuid().ToString()]));
+
+        exception.Message.ShouldStartWith(option.Split(' ', '=')[0] + " cannot be used with");
+    }
+
+    [Theory]
+    [InlineData("region")]
+    [InlineData("devtest")]
+    public async Task WhatIf_AcceptsTheCustomTimeframe(string command)
+    {
+        var retriever = new Mock<ICostRetriever>();
+
+        var result = await CommandRunner.Run(retriever.Object,
+            ["what-if", command, "-t", "Custom", "--from", "2026-11-01", "--to", "2026-11-30", "-s", Guid.NewGuid().ToString(), "-o", "json"]);
+
+        result.ExitCode.ShouldBe(0);
+        retriever.Verify(r => r.RetrieveUsageDetails(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string>(),
+            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
+    }
+
+    [Theory]
+    [InlineData("regions")]
+    [InlineData("threshold", "daily-change", "--percentage", "5")]
+    public async Task ScopeOptions_AreStillAccepted(params string[] command) =>
+        (await CommandRunner.Run(new Mock<ICostRetriever>().Object, [.. command, "-s", Guid.NewGuid().ToString(), "-o", "json"]))
+            .ExitCode.ShouldBe(0);
+
+    [Fact]
+    public void TimeframeOfTheConfigFile_IsNotRefused()
+    {
+        // The config file changes the settings, but not the arguments.
+        var context = new CommandContext([], Mock.Of<IRemainingArguments>(), "regions", null);
+
+        new RegionsCommand(Mock.Of<IRegionsRetriever>())
+            .Validate(context, new RegionsSettings { Timeframe = TimeframeType.TheLastMonth, Metric = MetricType.AmortizedCost })
+            .Successful.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("accumulatedCost", "--chart", "7")]
+    [InlineData("accumulatedCost", "--chart", "treemap,cumulative")]
+    [InlineData("budgets", "--chart", "7")]
+    [InlineData("accumulatedCost", "--timeframe", "99")]
+    [InlineData("accumulatedCost", "--metric", "9")]
+    [InlineData("allocationCoverage", "--output", "9", "--tag", "owner")]
+    [InlineData("costByTag", "--output", "9", "--tag", "owner")]
+    public async Task NumbersWithoutMeaning_AreRefused(params string[] args)
+    {
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(() => CommandRunner.Run(NoAzure, [.. args, "--demo"]));
+
+        exception.Message.ShouldContain($"is not a valid value for {args[1]}. Use one of: ");
     }
 
     [Theory]
@@ -151,11 +248,19 @@ public class IgnoredOptionTests
     [InlineData(OutputFormat.Console)]
     public async Task LastDays_CountTodayAsOneOfTheDays(OutputFormat format)
     {
+        var today = new DateOnly(2026, 12, 15);
+        var time = Mock.Of<TimeProvider>(t => t.GetUtcNow() == new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         // One per day, for more days than needed
-        var costs = Enumerable.Range(0, 40).Select(i => new CostItem(Today.AddDays(-i), 1, 1, "EUR")).ToList();
+        var costs = Enumerable.Range(0, 40).Select(i => new CostItem(today.AddDays(-i), 1, 1, "EUR")).ToList();
         var details = new AccumulatedCostDetails(new Subscription("", "", [], "", "", "Test", "", new SubscriptionPolicies("", "", "")),
             null, costs, [], [], [], [], null);
-        var formatter = OutputFormatterFactory.Create()[format];
+        BaseOutputFormatter formatter = format switch
+        {
+            OutputFormat.Json => new JsonOutputFormatter { TimeProvider = time },
+            OutputFormat.Text => new TextOutputFormatter { TimeProvider = time },
+            OutputFormat.Markdown => new MarkdownOutputFormatter { TimeProvider = time },
+            _ => new ConsoleOutputFormatter { TimeProvider = time }
+        };
 
         var output = await Capture(() => formatter.WriteAccumulatedCost(new AccumulatedCostSettings { Output = format }, details));
 

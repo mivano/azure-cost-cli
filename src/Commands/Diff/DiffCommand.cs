@@ -38,6 +38,13 @@ public class DiffCommand : AsyncCommand<DiffSettings>
             }
         }
 
+        if (settings.HasFileParams && !settings.HasSourceDates)
+        {
+            var optionsResult = CommandHelpers.RefuseOptions(context, CommandHelpers.CostOptions,
+                "--compare-from and --compare-to, as the files already contain the result of the query. Use it when you create the files.");
+            if (!optionsResult.Successful) return optionsResult;
+        }
+
         // Automatically set timeframe to Custom if both from and to dates are provided
         settings.ApplyAutoTimeframe();
         

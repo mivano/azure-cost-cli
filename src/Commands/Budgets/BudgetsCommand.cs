@@ -17,6 +17,10 @@ public class BudgetsCommand : AsyncCommand<BudgetsSettings>
 
     public override ValidationResult Validate(CommandContext context, BudgetsSettings settings)
     {
+        var optionsResult = CommandHelpers.RefuseOptions(context, CommandHelpers.CostOptions,
+            "budgets, as each budget has its own period and filter.");
+        if (!optionsResult.Successful) return optionsResult;
+
         return OfflineData.ValidateSource(context, settings, ref _costRetriever);
     }
 
