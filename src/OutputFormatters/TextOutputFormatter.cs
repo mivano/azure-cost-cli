@@ -199,9 +199,12 @@ public class TextOutputFormatter : BaseOutputFormatter
     public override Task WriteDailyCost(DailyCostSettings settings, IEnumerable<CostDailyItem> dailyCosts)
     {
 
-// Calculate the maximum daily cost
-        var maxDailyCost = dailyCosts.GroupBy(a => a.Date)
-            .Max(group => group.Sum(item => settings.UseUSD ? item.CostUsd : item.Cost));
+        if (!dailyCosts.Any())
+        {
+            Console.WriteLine("Daily Costs:\n------------");
+            Console.WriteLine("No data found");
+            return Task.CompletedTask;
+        }
 
         var currency = settings.UseUSD ? "USD" : dailyCosts.First().Currency; 
 

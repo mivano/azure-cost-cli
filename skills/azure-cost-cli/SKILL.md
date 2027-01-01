@@ -66,6 +66,7 @@ Names are case-sensitive, also in `--query` (JMESPath).
 - `allocationCoverage`: object with `Status` (`NoData`, `Measured`, `Pass`, `BelowThreshold`), `Message`, `Currency`, `MinCoveragePercent`, `TotalBilledCost`, `AttributableCost`, `TaggedCost`, `UntaggedCost`, `UnattributedCost`, `CreditOrAdjustmentCost`, `NetCost`, unrounded `TotalCoveragePercent` and `AttributableCoveragePercent`, `PerTagCoverage[]`, `TopUntaggedResources[]`, and `UnattributedBreakdown[]`.
 - `detectAnomalies`: list with `Name`, `DetectionDate`, `AnomalyType` (0 new, 1 removed, 2 significant change, 3 steady growth), `CostDifference`, `Message`, and `Data` with all days. Leave out `Data` with `--query "[].{Name: Name, Date: DetectionDate, Type: AnomalyType, Difference: CostDifference, Message: Message}"`.
 - `budgets`: list with `Name`, `Amount`, `TimeGrain`, `CurrentSpendAmount`, `ForecastAmount`, `Notifications`.
+- `threshold`: object with `SubCommand`, `IsThresholdExceeded`, `ActualValue`, `ThresholdValue`, `Message` and `Unit` (`%` or the currency of both values). With both `--percentage` and `--fixed-amount`, the values are percentages, unless only the amount triggered.
 
 ## Before you draw a conclusion
 
@@ -84,6 +85,8 @@ azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-1
 ```
 
 0 is OK, 1 is over the limit, and 255 (-1) is an error. `threshold forecast-deviation` gives 255 when there are costs but no forecast: read stderr to see whether Azure has none or the request failed. With `--useUSD`, commands also give 255 when Azure has no amounts in dollars. Without it, `diff`, `threshold`, `allocationCoverage` and `--fail-if-over` give 255 when the costs are in different currencies: nothing was checked, so add `--useUSD`. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
+
+An empty limit, date or scope, such as `--fail-if-over "$LIMIT"` with a variable that is not set, is an error too.
 
 ## Errors
 

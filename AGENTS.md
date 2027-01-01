@@ -161,7 +161,7 @@ GitHub Actions workflows in `.github/workflows/`:
 
 ## Coding Conventions
 
-- All commands use `public override` for `ExecuteAsync` and `Validate` methods (Spectre.Console.Cli 0.57.x; 0.55.0 had made them `protected`)
+- All commands use `public override` for `ExecuteAsync` and `Validate` methods (Spectre.Console.Cli 0.57 and later; 0.55.0 had made them `protected`)
 - `ExecuteAsync` signature includes `CancellationToken cancellationToken` parameter
 - Subscription resolution and timeframe validation are centralized in `CommandHelpers`
 - Formatter dictionaries are created via `OutputFormatterFactory.Create()`
