@@ -1,4 +1,5 @@
 using AzureCostCli.CostApi;
+using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters;
 using Spectre.Console.Cli;
 
@@ -39,6 +40,13 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
 
         // Without a forecast there is nothing to compare with. Counting it as zero would raise a false alert.
         // Without costs, the outcome does not depend on the forecast, as only higher costs exceed the threshold.
+        if (actual > 0 && CostRetriever.ForecastError is { } error)
+        {
+            var status = error is HttpRequestException { StatusCode: { } code } ? $" (status {(int)code})" : "";
+            throw new InvalidOperationException(
+                $"Cannot check the forecast deviation, as the request for the forecast failed{status}. {ErrorMessages.Describe(error)}");
+        }
+
         if (forecastedCosts.Count == 0 && actual > 0)
             throw new InvalidOperationException(
                 "Cannot check the forecast deviation, as Azure returned no forecast. " +

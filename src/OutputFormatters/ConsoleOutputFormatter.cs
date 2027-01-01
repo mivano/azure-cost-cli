@@ -58,7 +58,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         // Header
         var headerInfo =
-            $"[bold]Azure Cost Overview[/] for [blue]{accumulatedCostDetails.Subscription.displayName}[/] from [green]{accumulatedCostDetails.Costs.Min(a => a.Date)}[/] to [green]{accumulatedCostDetails.Costs.Max(a => a.Date)}[/]";
+            $"[bold]Azure Cost Overview[/] for [blue]{accumulatedCostDetails.Subscription.displayName.EscapeMarkup()}[/] from [green]{accumulatedCostDetails.Costs.Min(a => a.Date)}[/] to [green]{accumulatedCostDetails.Costs.Max(a => a.Date)}[/]";
 
         var rootTable = new Table();
         rootTable.Expand();
@@ -743,11 +743,11 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var tag in byTags)
         {
-            var n = tree.AddNode($"[dim]key[/]: [bold]{tag.Key}[/]");
+            var n = tree.AddNode($"[dim]key[/]: [bold]{tag.Key.EscapeMarkup()}[/]");
 
             foreach (var tagValue in tag.Value)
             {
-                var subNode = n.AddNode($"[dim]value[/]: [bold]{tagValue.Key}[/]");
+                var subNode = n.AddNode($"[dim]value[/]: [bold]{tagValue.Key.EscapeMarkup()}[/]");
                 var table = new Table();
                 table.Border(TableBorder.Rounded);
                 table.AddColumn("Name");
@@ -760,9 +760,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 {
                     table.AddRow(
                         new Markup(PortalLink.ToMarkup(costResourceItem, settings.CostApiAddress)),
-                        new Markup(costResourceItem.ResourceGroupName),
-                        new Markup(costResourceItem.ResourceType),
-                        new Markup(costResourceItem.ResourceLocation),
+                        new Markup(costResourceItem.ResourceGroupName.EscapeMarkup()),
+                        new Markup(costResourceItem.ResourceType.EscapeMarkup()),
+                        new Markup(costResourceItem.ResourceLocation.EscapeMarkup()),
                         settings.UseUSD
                             ? new Money(costResourceItem.CostUSD, "USD")
                             : new Money(costResourceItem.Cost, costResourceItem.Currency)

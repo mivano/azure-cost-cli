@@ -23,6 +23,7 @@ public class AzureCostApiRetriever : ICostRetriever
 
     public string CostApiAddress { get; set; }
     public TimeSpan HttpTimeout { get; set; } = TimeSpan.FromSeconds(100); // same as the .net core default
+    public Exception? ForecastError { get; private set; }
 
     public enum DimensionNames
     {
@@ -170,6 +171,10 @@ public class AzureCostApiRetriever : ICostRetriever
         where T : class
     {
         var response = await ExecuteCallToCostApi(includeDebugOutput, payload, uri);
+
+        // A successful status, but without a body to read.
+        if (response.StatusCode == HttpStatusCode.NoContent)
+            throw new AzureApiException(response.StatusCode);
 
         var content = await response.Content.ReadFromJsonAsync<T>();
         return content;
@@ -565,12 +570,14 @@ public class AzureCostApiRetriever : ICostRetriever
             if (string.IsNullOrEmpty(content.properties.nextLink))
                 breakdown = AggregateBreakdown(content.properties.rows);
         }
-        catch (Exception ex) when (ex is TimeoutRejectedException or HttpRequestException
+        catch (Exception ex) when (ex is not (OperationCanceledException or HttpRequestException
                                    {
-                                       StatusCode: HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError
-                                   })
+                                       // No connection, no access or too many requests: more queries do not help.
+                                       StatusCode: null or (> HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError)
+                                   }))
         {
-            // The query can be too heavy. If something else is wrong, the separate queries report it.
+            // The query can be too heavy, or the response is empty or has another shape than expected.
+            // If something else is wrong, the separate queries report it.
             if (includeDebugOutput)
                 AnsiConsole.WriteLine($"The combined query failed: {ex.Message}");
         }
@@ -888,6 +895,7 @@ public class AzureCostApiRetriever : ICostRetriever
         };
 
         var items = new List<CostItem>();
+        ForecastError = null;
 
         try
         {
@@ -908,6 +916,10 @@ public class AzureCostApiRetriever : ICostRetriever
         }
         catch (Exception ex)
         {
+            // Status 204 is how Azure says that it has no forecast
+            if (ex is not AzureApiException { StatusCode: HttpStatusCode.NoContent })
+                ForecastError = ex;
+
             // The costs are still useful without a forecast, but do tell when it is missing for a temporary reason
             if (ex is TimeoutRejectedException or HttpRequestException
                 {
@@ -1171,10 +1183,9 @@ public class AzureCostApiRetriever : ICostRetriever
                 forecastCurrency = forecastSpend.GetProperty("unit").GetString();
             }
 
-            List<Notification> notifications = null;
+            List<Notification> notifications = [];
             if (properties.TryGetProperty("notifications", out var notificationsElement))
             {
-                notifications = new List<Notification>();
                 foreach (var notificationProperty in notificationsElement.EnumerateObject())
                 {
                     var enabled = notificationProperty.Value.GetProperty("enabled").GetBoolean();
@@ -1186,7 +1197,7 @@ public class AzureCostApiRetriever : ICostRetriever
                     var contactRoles = notificationProperty.Value.GetProperty("contactRoles").EnumerateArray()
                         .Select(x => x.GetString()).ToList();
 
-                    List<string> contactGroups = null;
+                    List<string> contactGroups = [];
                     if (notificationProperty.Value.TryGetProperty("contactGroups", out var contactGroupsElement))
                     {
                         contactGroups = contactGroupsElement.EnumerateArray().Select(x => x.GetString()).ToList();

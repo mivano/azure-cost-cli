@@ -62,12 +62,12 @@ public class BudgetDateParsingTests
     }
 
     [Fact]
-    public void NormalizeBudgetDates_ConvertsLocalDatesToUtc()
+    public void NormalizeBudget_ConvertsLocalDatesToUtc()
     {
         var local = new DateTime(2026, 1, 1, 1, 0, 0, DateTimeKind.Local);
         var budget = new BudgetItem("b", "/b", 1, "Monthly", local, local, null, "", null, "", []);
 
-        var result = JsonCostRetriever.NormalizeBudgetDates(budget);
+        var result = JsonCostRetriever.NormalizeBudget(budget);
 
         result.StartDate.ShouldBe(local.ToUniversalTime());
         result.StartDate.Kind.ShouldBe(DateTimeKind.Utc);

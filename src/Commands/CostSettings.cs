@@ -126,7 +126,9 @@ public class CostSettings : LogCommandSettings, ICostSettings
         return FailIfOver.HasValue && !SupportsFailIfOver
             ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
                                      "To check changes in the costs, use the threshold commands.")
-            : ValidationResult.Success();
+            : HttpTimeout < 1
+                ? ValidationResult.Error("--httpTimeout must be at least 1 second.")
+                : ValidationResult.Success();
     }
     
     /// <summary>
