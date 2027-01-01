@@ -23,6 +23,7 @@ public class AzureCostApiRetriever : ICostRetriever
 
     public string CostApiAddress { get; set; }
     public TimeSpan HttpTimeout { get; set; } = TimeSpan.FromSeconds(100); // same as the .net core default
+    public Exception? ForecastError { get; private set; }
 
     public enum DimensionNames
     {
@@ -170,6 +171,10 @@ public class AzureCostApiRetriever : ICostRetriever
         where T : class
     {
         var response = await ExecuteCallToCostApi(includeDebugOutput, payload, uri);
+
+        // A successful status, but without a body to read.
+        if (response.StatusCode == HttpStatusCode.NoContent)
+            throw new AzureApiException(response.StatusCode);
 
         var content = await response.Content.ReadFromJsonAsync<T>();
         return content;
@@ -888,6 +893,7 @@ public class AzureCostApiRetriever : ICostRetriever
         };
 
         var items = new List<CostItem>();
+        ForecastError = null;
 
         try
         {
@@ -908,6 +914,10 @@ public class AzureCostApiRetriever : ICostRetriever
         }
         catch (Exception ex)
         {
+            // Status 204 is how Azure says that it has no forecast
+            if (ex is not AzureApiException { StatusCode: HttpStatusCode.NoContent })
+                ForecastError = ex;
+
             // The costs are still useful without a forecast, but do tell when it is missing for a temporary reason
             if (ex is TimeoutRejectedException or HttpRequestException
                 {
