@@ -193,10 +193,13 @@ public class DiffCommand : AsyncCommand<DiffSettings>
         }
         else
         {
-            var currencies = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs)
-                .Select(c => c.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (currencies.Count > 1)
-                WaitNotifier.Write($"Warning: the costs are in different currencies ({string.Join(", ", currencies)}), so the differences are not correct. Use --useUSD to compare them in USD.");
+            // Only the JSON output compares the forecasts.
+            var costs = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs);
+            if (settings.Output is OutputFormat.Json or OutputFormat.Jsonc)
+                costs = costs.Concat(accumulatedCostSource.ForecastedCosts).Concat(accumulatedCostTarget.ForecastedCosts);
+            CommandHelpers.GetCurrencyOfTotal(costs, useUsd: false);
+            CommandHelpers.GetCurrencyOfTotal(new[] { accumulatedCostSource, accumulatedCostTarget }.SelectMany(d =>
+                d.ByServiceNameCosts.Concat(d.ByLocationCosts).Concat(d.ByResourceGroupCosts)), useUsd: false);
         }
 
         // Write the output

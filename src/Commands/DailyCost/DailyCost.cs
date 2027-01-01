@@ -64,8 +64,11 @@ public class DailyCostCommand : AsyncCommand<DailyCostSettings>
             .WriteDailyCost(settings, dailyCost);
 
         // Check cost threshold after output
+        if (settings.FailIfOver == null)
+            return 0;
+
         var totalCost = dailyCost.Sum(d => settings.UseUSD ? d.CostUsd : d.Cost);
-        var currency = settings.UseUSD ? "USD" : dailyCost.FirstOrDefault()?.Currency ?? "USD";
+        var currency = CommandHelpers.GetCurrencyOfTotal(dailyCost, settings.UseUSD);
         return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
     }
 }

@@ -124,9 +124,11 @@ public class InputTests
     [Theory]
     [InlineData("USD", true)]
     [InlineData("USD", false, "--useUSD")]
-    [InlineData("USD", false, "--quiet")]
+    [InlineData("USD", true, "--quiet")]
+    [InlineData("USD", true, "-o", "text")]
+    [InlineData("USD", true, "-o", "csv")]
     [InlineData("EUR", false)]
-    public async Task Diff_WarnsAboutDifferentCurrencies(string targetCurrency, bool warns, params string[] options)
+    public async Task Diff_RefusesDifferentCurrencies(string targetCurrency, bool refuses, params string[] options)
     {
         var json = (await CommandRunner.Run(CreateRetriever(), ["accumulatedCost", "-s", Subscription, "-o", "json"])).Output;
         var folder = Directory.CreateTempSubdirectory();
@@ -137,12 +139,12 @@ public class InputTests
             await File.WriteAllTextAsync(source, json);
             await File.WriteAllTextAsync(target, json.Replace("\"EUR\"", $"\"{targetCurrency}\""));
 
-            var result = await CommandRunner.Run(NoAzure,
-                ["diff", "--compare-from", source, "--compare-to", target, "-o", "json", .. options]);
+            var run = () => CommandRunner.Run(NoAzure, ["diff", "--compare-from", source, "--compare-to", target, .. options]);
 
-            result.ExitCode.ShouldBe(0);
-            result.Error.Contains("different currencies (EUR, USD)").ShouldBe(warns);
-            result.Output.ShouldNotContain("Warning");
+            if (refuses)
+                (await Should.ThrowAsync<InvalidOperationException>(run)).Message.ShouldContain("different currencies (EUR, USD)");
+            else
+                (await run()).ExitCode.ShouldBe(0);
         }
         finally
         {

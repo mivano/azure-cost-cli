@@ -34,9 +34,7 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(actualCosts);
 
-        var currency = settings.UseUSD ? "USD" : (actualCosts.FirstOrDefault()?.Currency
-                       ?? forecastedCosts.FirstOrDefault()?.Currency
-                       ?? "USD");
+        var currency = CommandHelpers.GetCurrencyOfTotal(actualCosts.Concat(forecastedCosts), settings.UseUSD);
 
         var actual = actualCosts.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
         var forecast = forecastedCosts.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);

@@ -55,10 +55,13 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
         await _outputFormatters[settings.Output]
             .WriteCostByTag(settings, byTags);
 
+        if (settings.FailIfOver == null)
+            return 0;
+
         // Count every cost once, also when it is listed below more than one tag
         var shown = resources.Where(r => settings.IncludeUntagged || settings.Tags.Any(tag => GetTagValue(r, tag) != null)).ToList();
         return CommandHelpers.CheckCostThreshold(shown.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost), settings.FailIfOver,
-            settings.UseUSD ? "USD" : shown.FirstOrDefault()?.Currency ?? "USD");
+            CommandHelpers.GetCurrencyOfTotal(shown, settings.UseUSD));
     }
 
     /// <summary>

@@ -43,7 +43,7 @@ public class DailyChangeThresholdCommand : BaseThresholdCommand<ThresholdSetting
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(costs);
 
-        var currency = settings.UseUSD ? "USD" : (costs.FirstOrDefault()?.Currency ?? "USD");
+        var currency = CommandHelpers.GetCurrencyOfTotal(costs, settings.UseUSD);
 
         var todayCost = costs.Where(c => c.Date == today).Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
         var yesterdayCost = costs.Where(c => c.Date == yesterday).Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
