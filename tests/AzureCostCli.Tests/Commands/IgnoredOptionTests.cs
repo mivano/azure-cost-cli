@@ -3,7 +3,9 @@ using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.Diff;
 using AzureCostCli.Commands.Regions;
+using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
+using AzureCostCli.Infrastructure;
 using AzureCostCli.OutputFormatters;
 using AzureCostCli.Tests.OutputFormatters;
 using Moq;
@@ -192,6 +194,59 @@ public class IgnoredOptionTests
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("-t", false)]
+    public void WhatIf_RefusesTheTimeframeOption_AlsoWithACustomTimeframeInTheConfigFile(string? option, bool isAccepted)
+    {
+        // The default value, so -t BillingMonthToDate cannot be told apart by the setting only.
+        var settings = new WhatIfSettings { Subscription = Guid.NewGuid() };
+        ConfigFileLoader.ApplyToWhatIfSettings(settings, new ConfigFileValues { Timeframe = TimeframeType.Custom });
+        string[] args = option == null ? [] : [option, "BillingMonthToDate"];
+
+        settings.ValidateTimeframe(new CommandContext(args, Mock.Of<IRemainingArguments>(), "region", null)).Successful.ShouldBe(isAccepted);
+    }
+
+    [Theory]
+    [InlineData("accumulatedCost", "-o", "console")]
+    [InlineData("accumulatedCost", "--output=console")]
+    [InlineData("accumulatedCost", "-t", "BillingMonthToDate")]
+    [InlineData("accumulatedCost", "--metric:ActualCost")]
+    [InlineData("accumulatedCost", "--others-cutoff", "10")]
+    [InlineData("accumulatedCost", "--useUSD", "false")]
+    public void OptionWithTheDefaultValue_WinsFromTheConfigFile(params string[] args)
+    {
+        var config = new ConfigFileValues
+        {
+            Output = OutputFormat.Json, Timeframe = TimeframeType.TheLastMonth, Metric = MetricType.AmortizedCost, OthersCutoff = 3, UseUSD = true
+        };
+        var settings = new AccumulatedCostSettings();
+
+        config.RemoveGivenOptions(new CommandContext(args, Mock.Of<IRemainingArguments>(), "accumulatedCost", null));
+        ConfigFileLoader.ApplyToSettings(settings, config);
+
+        // The other values still come from the file.
+        bool IsGiven(string option) => args.Any(a => a.StartsWith(option, StringComparison.Ordinal));
+        settings.Output.ShouldBe(IsGiven("-o") || IsGiven("--output") ? OutputFormat.Console : OutputFormat.Json);
+        settings.Timeframe.ShouldBe(IsGiven("-t") ? TimeframeType.BillingMonthToDate : TimeframeType.TheLastMonth);
+        settings.Metric.ShouldBe(IsGiven("--metric") ? MetricType.ActualCost : MetricType.AmortizedCost);
+        settings.OthersCutoff.ShouldBe(IsGiven("--others-cutoff") ? 10 : 3);
+        settings.UseUSD.ShouldBe(!IsGiven("--useUSD"));
+    }
+
+    [Theory]
+    [InlineData("region", "--output", "9")]
+    [InlineData("region", "--metric", "9")]
+    [InlineData("devtest", "--output", "9")]
+    [InlineData("devtest", "--timeframe", "99")]
+    public async Task WhatIf_RefusesNumbersWithoutMeaning(string command, string option, string value)
+    {
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(() =>
+            CommandRunner.Run(NoAzure, ["what-if", command, option, value, "-s", Guid.NewGuid().ToString()]));
+
+        exception.Message.ShouldContain($"'{value}' is not a valid value for {option}. Use one of: ");
+    }
+
+    [Theory]
     [InlineData("accumulatedCost", "--chart", "7")]
     [InlineData("accumulatedCost", "--chart", "treemap,cumulative")]
     [InlineData("budgets", "--chart", "7")]
@@ -234,6 +289,23 @@ public class IgnoredOptionTests
 
         json["byServiceNames"]!.AsArray().ShouldHaveSingleItem()!["ServiceName"]!.GetValue<string>().ShouldBe("tiny");
         json["cost"]!.AsArray().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DiffJson_KeepsDaysOfWhichOnlyTheUsdAmountChanged(bool forecastLacksUsd)
+    {
+        var date = new DateOnly(2026, 10, 1);
+        AccumulatedCostDetails Costs(double cost, double usd) =>
+            new(null, null, [new CostItem(date, cost, usd, "EUR")], [new CostItem(date.AddDays(1), cost, usd, "EUR")], [], [], [], null);
+        // A forecast without amounts in dollars has zeros there, which is not a change.
+        var source = Costs(0.3, 0.33) with { ForecastLacksUsd = forecastLacksUsd };
+
+        var json = JsonNode.Parse(await Write(new JsonOutputFormatter(), source, Costs(0.1 + 0.2, 0.39), false))!;
+
+        json["cost"]!.AsArray().ShouldHaveSingleItem()!["CostUsd"]!.GetValue<double>().ShouldBe(0.06, 1e-9);
+        json["forecastedCosts"]!.AsArray().Count.ShouldBe(forecastLacksUsd ? 0 : 1);
     }
 
     [Fact]

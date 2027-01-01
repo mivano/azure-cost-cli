@@ -138,7 +138,8 @@ public class StatusExt
             
             return await progress.StartAsync(async ctx =>
             {
-                var statusContext = new StatusContext(ctx, ctx.AddTask(status), spinnerColumn);
+                // The description of a task is markup, and the status is plain text.
+                var statusContext = new StatusContext(ctx, ctx.AddTask(status.EscapeMarkup()), spinnerColumn) { Status = status };
                 WaitNotifier.UseStatus(statusContext);
                 return await func(statusContext).ConfigureAwait(false);
             }).ConfigureAwait(false);
