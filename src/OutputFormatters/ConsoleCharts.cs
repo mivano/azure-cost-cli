@@ -114,7 +114,8 @@ internal static class ConsoleCharts
             result.Add(new Text("There are no costs in the target period to draw.", ChartColors.Dim));
         }
 
-        var removed = items.Where(i => i.Before >= minimum && Math.Abs(i.After) < minimum).OrderByDescending(i => i.Before).ToList();
+        // Costs that turned into a credit are in both notes: the costs are gone, and there is a credit.
+        var removed = items.Where(i => i.Before >= minimum && i.After < minimum).OrderByDescending(i => i.Before).ToList();
         if (removed.Count > 0)
         {
             var names = removed.Take(maxRemoved).Select(i => $"{ChartText.Clean(i.Name)} ({FormatChange(-i.Before, currency)})").ToList();
@@ -126,7 +127,7 @@ internal static class ConsoleCharts
         var credits = items.Where(i => i.After <= -minimum || (i.After < minimum && i.Before <= -minimum)).ToList();
         if (credits.Count > 0)
             result.Add(new Text($"Credits and refunds, not in the chart: {Format(credits.Sum(i => i.After), currency)} " +
-                                $"(source: {Format(credits.Sum(i => i.Before), currency)})", ChartColors.Dim));
+                                $"(source: {Format(credits.Sum(i => Math.Min(i.Before, 0)), currency)})", ChartColors.Dim));
         return result;
 
         (Color Color, string? Detail) Describe(double from, double to)
@@ -164,26 +165,41 @@ internal static class ConsoleCharts
         }
 
         var notes = new List<IRenderable>();
+        // The last days of a whole month may have no costs.
+        if (settings.Timeframe is TimeframeType.TheLastMonth or TimeframeType.TheLastBillingMonth)
+            to = new DateOnly(to.Year, to.Month, DateTime.DaysInMonth(to.Year, to.Month));
         var budgets = GetComparableBudgets(settings, details, from, to, currency, out var note);
-        foreach (var budget in budgets)
+        foreach (var (budget, periodEnd) in budgets)
         {
             chart.Lines.Add(new AreaChartLine($"{budget.Name}: {Format(budget.Amount, currency)}", budget.Amount));
-            var end = $"{(forecast.Count > 0 ? "The forecast" : "The total")} of {Format(sum, currency)} is";
-            notes.Add(sum > budget.Amount
-                ? new Markup($"[red]Over budget:[/] {end.EscapeMarkup()} {Format(sum - budget.Amount, currency).EscapeMarkup()} over {budget.Name.EscapeMarkup()}.")
-                : new Markup($"[green]Within budget:[/] {end.EscapeMarkup()} {Format(budget.Amount - sum, currency).EscapeMarkup()} below {budget.Name.EscapeMarkup()}."));
+            var total = $"{(forecast.Count > 0 ? "The forecast" : "The total")} of {Format(sum, currency)}";
+            if (sum > budget.Amount)
+                notes.Add(new Markup($"[red]Over budget:[/] {total.EscapeMarkup()} is {Format(sum - budget.Amount, currency).EscapeMarkup()} over {budget.Name.EscapeMarkup()}."));
+            else if (to >= periodEnd)
+                notes.Add(new Markup($"[green]Within budget:[/] {total.EscapeMarkup()} is {Format(budget.Amount - sum, currency).EscapeMarkup()} below {budget.Name.EscapeMarkup()}."));
+            else // The rest of the period can still bring the costs over the budget.
+                notes.Add(new Text($"Below budget so far: {total} up to {to.ToString("d MMM", CultureInfo.CurrentCulture)} is {Format(budget.Amount - sum, currency)} " +
+                                   $"below {budget.Name}, which runs until {periodEnd.ToString("d MMM", CultureInfo.CurrentCulture)}."));
         }
+
+        if (budgets.Count > 0 && settings.Metric == MetricType.AmortizedCost)
+            notes.Add(new Text("Azure compares budgets with the actual costs, but this chart shows the amortized costs.", ChartColors.Dim));
 
         if (note != null)
             notes.Add(new Text(note, ChartColors.Dim));
 
-        WritePanel($"Accumulated cost in {currency}", [chart, .. notes]);
+        // The axis starts at zero, so without a budget line there is nothing to draw when there are only credits.
+        IRenderable content = chart.Lines.Count > 0 || chart.Points.Any(p => p.Value > 0)
+            ? chart
+            : new Text($"The accumulated cost is never above zero, so there is nothing to draw. The total is {Format(sum, currency)}.");
+        WritePanel($"Accumulated cost in {currency}", [content, .. notes]);
     }
 
     /// <summary>
-    /// Returns the budgets that cover the same costs and period as the chart. Comparing with other budgets would be wrong.
+    /// Returns the budgets that cover the same costs and period as the chart, with the last day of their period.
+    /// Comparing with other budgets would be wrong.
     /// </summary>
-    private static List<BudgetItem> GetComparableBudgets(AccumulatedCostSettings settings, AccumulatedCostDetails details,
+    private static List<(BudgetItem Budget, DateOnly PeriodEnd)> GetComparableBudgets(AccumulatedCostSettings settings, AccumulatedCostDetails details,
         DateOnly firstCost, DateOnly to, string currency, out string? note)
     {
         note = null;
@@ -215,9 +231,11 @@ internal static class ConsoleCharts
 
         var budgets = details.Budgets
             .Where(b => !b.HasFilter && b.Amount > 0 &&
-                        GetPeriod(b) is var (start, end) && start == from && to <= end &&
                         (b.CurrentSpendCurrency == null || b.CurrentSpendCurrency.Equals(currency, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(b => b.Amount)
+            .Select(b => (Budget: b, Period: GetPeriod(b)))
+            .Where(b => b.Period is var (start, end) && start == from && to <= end)
+            .Select(b => (b.Budget, PeriodEnd: b.Period!.Value.To))
+            .OrderBy(b => b.Budget.Amount)
             .Take(3)
             .ToList();
         if (budgets.Count == 0)
@@ -360,8 +378,9 @@ internal static class ConsoleCharts
             var second = values.TakeLast(half).Sum();
             if (half == 0 || (first <= 0 && second <= 0))
                 return new Text("-");
+            // When credits were higher than the costs, it is not new, but there is no percentage either.
             if (first <= 0)
-                return new Markup("[red]new[/]");
+                return values.Take(half).All(v => v == 0) ? new Markup("[red]new[/]") : new Text("-");
 
             var change = second / first - 1;
             var text = change.ToString("+0%;-0%;0%", CultureInfo.CurrentCulture);
@@ -409,12 +428,12 @@ internal static class ConsoleCharts
             return;
         }
 
+        // With --top, the other resources are not in the list, but do count for the total.
+        // The charts compare positive costs, so they do not use the net total, which includes credits.
+        var count = totals?.PositiveCount ?? (totalCount > items.Count ? totalCount : positive.Count);
         var notes = new List<IRenderable>();
         if (settings.Chart == ResourceChart.Pareto)
         {
-            // With --top, the other resources are not in the list, but do count for the total.
-            // The chart compares positive costs, so it does not use the net total, which includes credits.
-            var count = totals?.PositiveCount ?? (totalCount > items.Count ? totalCount : positive.Count);
             var chart = new ParetoChart
             {
                 Total = totals?.PositiveCost ?? (totalCount > items.Count ? totalCost : null),
@@ -440,8 +459,8 @@ internal static class ConsoleCharts
         };
         treemap.Items.AddRange(positive.GroupBy(i => i.Group, StringComparer.OrdinalIgnoreCase).Select(g =>
             new TreemapItem(g.Key, g.Sum(i => i.Cost), Children: g.Select(i => new TreemapItem(i.Name, i.Cost)).ToList())));
-        if (totalCount > items.Count)
-            notes.Add(new Text($"Shows the top {items.Count} of {totalCount} resources. The percentages are shares of these resources.", ChartColors.Dim));
+        if (count > positive.Count)
+            notes.Add(new Text($"Shows the top {positive.Count} of {count} resources. The percentages are shares of these resources.", ChartColors.Dim));
         AddCredits();
         WritePanel("Resources by resource group", [treemap, .. notes]);
 

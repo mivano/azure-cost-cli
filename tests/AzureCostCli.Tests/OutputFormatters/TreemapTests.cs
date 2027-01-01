@@ -70,6 +70,27 @@ public class TreemapTests
     }
 
     [Fact]
+    public void ManyItems_DoNotTryALayoutForEveryItem()
+    {
+        var attempts = 0;
+        var treemap = new Treemap
+        {
+            MaxItems = 0,
+            DescribeOthers = _ =>
+            {
+                attempts++;
+                return (Color.Black, null);
+            }
+        };
+
+        var (boxes, notDrawn) = treemap.Layout(Enumerable.Range(0, 3000).Select(i => new TreemapItem($"{i}", 3000 - i)).ToList(), 40, 10);
+
+        // Every box takes at least 4 of the 400 cells. The last attempt combines all items.
+        attempts.ShouldBeLessThanOrEqualTo(101);
+        (boxes.Sum(b => b.Item.Value) + (notDrawn?.Value ?? 0)).ShouldBe(3000 * 3001 / 2);
+    }
+
+    [Fact]
     public void Render_ShowsLabelValueAndPercentage_AndIgnoresValuesItCannotDraw()
     {
         var output = Render(new Treemap
@@ -216,6 +237,26 @@ public class TreemapTests
         output.ShouldNotContain("Accumulated cost in EUR");
     }
 
+    [Theory]
+    [InlineData(false, 0, "By Service name:18 By Location:5 By Resource Group:10", "60.00 EUR", "30.00 EUR")]
+    [InlineData(true, 2, "By Service name:18 By Location:5 By Resource Group:10", "600.00 USD", "Others")]
+    public async Task AccumulatedCost_WithTreemap_UsesTheSettings(bool useUsd, int cutoff, string heights, string first, string second)
+    {
+        CostNamedItem Item(string name, double cost) => new(name, cost, cost * 10, "EUR");
+        var output = await RenderAccumulatedCost(new AccumulatedCostSettings { Subscription = Guid.NewGuid(), Chart = CostChart.Treemap, UseUSD = useUsd, OthersCutoff = cutoff },
+            [Item("A", 60), Item("B", 30), Item("C", 10)], [Item("EU West", 100)], [Item("rg-a", 60), Item("rg-b", 40)]);
+
+        output.ShouldContain(first);
+        output.ShouldContain(second);
+        output.Contains("Others").ShouldBe(cutoff == 2);
+        output.ShouldNotContain(useUsd ? "EUR" : "USD");
+
+        // The number of lines between the title and the bottom of each panel.
+        var panels = output.ReplaceLineEndings("\n").Split("╭─").Skip(2)
+            .Select(p => $"{p[..p.IndexOf('─')]}:{p.Split('\n').TakeWhile(l => !l.StartsWith('╰')).Count() - 1}");
+        string.Join(' ', panels).ShouldBe(heights);
+    }
+
     [Fact]
     public async Task AccumulatedCost_ByDefault_KeepsTheExistingCharts()
     {
@@ -234,13 +275,17 @@ public class TreemapTests
     private static Task<string> RenderAccumulatedCost(CostChart chart)
     {
         CostNamedItem Item(string name, double cost) => new(name, cost, cost, "EUR");
+        return RenderAccumulatedCost(new AccumulatedCostSettings { Subscription = Guid.NewGuid(), Chart = chart },
+            [Item("Virtual Machines", 300), Item("Storage", 100), Item("Refund", -50)], [Item("EU West", 350)], [Item("rg-app", 350)]);
+    }
+
+    private static Task<string> RenderAccumulatedCost(AccumulatedCostSettings settings, CostNamedItem[] services, CostNamedItem[] locations, CostNamedItem[] groups)
+    {
         var details = new AccumulatedCostDetails(
             new Subscription("id", "", [], "sub", "tenant", "My subscription", "Enabled", new SubscriptionPolicies("", "", "")), null,
             [new CostItem(new DateOnly(2026, 1, 1), 350, 350, "EUR")], [],
-            [Item("Virtual Machines", 300), Item("Storage", 100), Item("Refund", -50)],
-            [Item("EU West", 350)], [Item("rg-app", 350)], []);
+            services, locations, groups, []);
 
-        return ConsoleCapture.Run(160, false, () => new ConsoleOutputFormatter().WriteAccumulatedCost(
-            new AccumulatedCostSettings { Subscription = Guid.NewGuid(), Chart = chart }, details));
+        return ConsoleCapture.Run(160, false, () => new ConsoleOutputFormatter().WriteAccumulatedCost(settings, details));
     }
 }

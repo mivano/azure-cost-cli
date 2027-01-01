@@ -104,6 +104,18 @@ public class ConsoleChartTests
         output.ShouldContain("+ Others: 3.00 EUR, -25.0%");
     }
 
+    [Fact]
+    public async Task Diff_Treemap_SplitsCostsThatBecameACredit()
+    {
+        var output = await DiffTreemap([Named("Kept", 50), Named("Turned", 100), Named("Credit", -7)],
+            [Named("Kept", 50), Named("Turned", -5), Named("Credit", -9)]);
+
+        // Together, these are the change: -100 - 14 + 7.
+        Line(output, "No longer in the target:").ShouldContain("Turned (-100.00 EUR)");
+        Line(output, "Credits and refunds").ShouldContain("-14.00 EUR (source: -7.00 EUR)");
+        Line(output, "Change:").ShouldContain("-107.00 EUR");
+    }
+
     [Theory]
     [InlineData(100, 104, "+4.0%", "150;150;150")]
     [InlineData(100, 96, "-4.0%", "150;150;150")]
@@ -210,6 +222,64 @@ public class ConsoleChartTests
     [Fact]
     public async Task Cumulative_KnowsThatTheMonthStartedBeforeTheFirstCost() =>
         (await Cumulative([Budget(80)], s => s.Timeframe = TimeframeType.MonthToDate, firstDay: 3)).ShouldContain("Over budget");
+
+    private static Task<string> CumulativeCosts(IReadOnlyList<BudgetItem>? budgets, Action<AccumulatedCostSettings> change, params (DateOnly Date, double Cost)[] costs)
+    {
+        var settings = new AccumulatedCostSettings { Subscription = Subscription, Chart = CostChart.Cumulative };
+        change(settings);
+        var details = new AccumulatedCostDetails(
+            new Subscription("id", "", [], "sub", "tenant", "My subscription", "Enabled", new SubscriptionPolicies("", "", "")), null,
+            [.. costs.Select(c => new CostItem(c.Date, c.Cost, c.Cost, "EUR"))], [], [], [], [], null) { Budgets = budgets };
+        return Capture(f => f.WriteAccumulatedCost(settings, details));
+    }
+
+    [Fact]
+    public async Task Cumulative_GivesNoVerdict_ForAPartOfTheBudgetPeriod()
+    {
+        void FirstDays(AccumulatedCostSettings s) =>
+            (s.Timeframe, s.From, s.To) = (TimeframeType.Custom, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10));
+        (DateOnly, double)[] costs = [(new DateOnly(2026, 10, 1), 60), (new DateOnly(2026, 10, 10), 40)];
+
+        var below = await CumulativeCosts([Budget(150)], FirstDays, costs);
+        below.ShouldNotContain("Within budget");
+        below.ShouldContain("Below budget so far: The total of 100.00 EUR up to 10 Oct is 50.00 EUR below My budget, which runs until 31 Oct.");
+
+        // More costs cannot change this.
+        (await CumulativeCosts([Budget(80)], FirstDays, costs)).ShouldContain("Over budget: The total of 100.00 EUR is 20.00 EUR over My budget.");
+    }
+
+    [Theory]
+    [InlineData("Monthly", TimeframeType.TheLastMonth, "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget.")]
+    [InlineData("BillingMonth", TimeframeType.TheLastBillingMonth, "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget.")]
+    [InlineData("Quarterly", TimeframeType.TheLastMonth, "Below budget so far: The total of 100.00 EUR up to 31 Oct is 50.00 EUR below My budget, which runs until 31 Dec.")]
+    public async Task Cumulative_KnowsThatLastMonthIsComplete_WithoutCostsOnItsLastDay(string grain, TimeframeType timeframe, string expected) =>
+        (await CumulativeCosts([Budget(150, grain)], s => s.Timeframe = timeframe,
+            (new DateOnly(2026, 10, 1), 60), (new DateOnly(2026, 10, 29), 40))).ShouldContain(expected);
+
+    [Fact]
+    public async Task Cumulative_MentionsThatBudgetsUseActualCosts()
+    {
+        const string note = "this chart shows the amortized costs";
+        (await Cumulative([Budget(150)], s => s.Metric = MetricType.AmortizedCost)).ShouldContain(note);
+        (await Cumulative([Budget(150)])).ShouldNotContain(note);
+        (await Cumulative([], s => s.Metric = MetricType.AmortizedCost)).ShouldNotContain(note);
+    }
+
+    [Fact]
+    public async Task Cumulative_ExplainsWhyThereIsNoChart_WithOnlyCredits()
+    {
+        const string text = "nothing to draw. The total is -12.00 EUR.";
+        (DateOnly, double)[] credits = [(new DateOnly(2026, 12, 1), -10), (new DateOnly(2026, 12, 2), -2)];
+
+        var output = await CumulativeCosts([], _ => { }, credits);
+        output.ShouldContain(text);
+        output.ShouldContain("There are no budgets");
+
+        // The budget line is drawn as usual.
+        var withBudget = await CumulativeCosts([Budget(150)], _ => { }, credits);
+        withBudget.ShouldNotContain(text);
+        withBudget.ShouldContain("My budget: 150.00 EUR ─");
+    }
 
     // ---- budgets ----
 
@@ -344,6 +414,18 @@ public class ConsoleChartTests
     }
 
     [Fact]
+    public async Task DailyCosts_Sparkline_IsNotNew_WhenThereWereCredits()
+    {
+        CostDailyItem Item(int day, string name, double cost) => new(new DateOnly(2026, 11, day), name, cost, cost, "EUR", null);
+
+        var output = await Capture(f => f.WriteDailyCost(new DailyCostSettings { Subscription = Subscription, Chart = DailyCostChart.Sparkline },
+            [Item(1, "started", 0), Item(4, "started", 30), Item(1, "refunded", 10), Item(2, "refunded", -15), Item(4, "refunded", 20)]));
+
+        Line(output, "started").ShouldMatch(@" new\s+│$");
+        Line(output, "refunded").ShouldMatch(@" -\s+│$");
+    }
+
+    [Fact]
     public async Task DailyCosts_CombinesTheSmallestGroups()
     {
         var settings = new DailyCostSettings { Subscription = Subscription, Chart = DailyCostChart.Heatmap, OthersCutoff = 2 };
@@ -401,6 +483,22 @@ public class ConsoleChartTests
 
         Line(output, "Others (8)").ShouldContain("120.00 EUR");
         output.ShouldContain("make up less than 80");
+    }
+
+    [Fact]
+    public async Task Resources_Treemap_CountsOnlyTheResourcesInTheChart()
+    {
+        // The top 3 of 6 resources, of which 2 have only credits.
+        CostResourceItem[] top = [Resource("rg", "a", 60), Resource("rg", "b", 20), Resource("rg", "c", 10)];
+        Task<string> Write(CostResourceItem[] items, ResourceTotals totals) => Capture(f => f.WriteCostByResource(
+            new CostByResourceSettings { Subscription = Subscription, Chart = ResourceChart.Treemap }, items, 6, 85, "EUR", totals));
+
+        (await Write(top, new ResourceTotals(4, 95, -10))).ShouldContain("Shows the top 3 of 4 resources.");
+
+        // All resources with costs are in the chart.
+        var all = await Write([.. top, Resource("rg", "refund", -5)], new ResourceTotals(3, 90, -10));
+        all.ShouldNotContain("Shows the top");
+        all.ShouldContain("Credits and refunds, not in the chart: -10.00 EUR");
     }
 
     private static string Line(string output, string text) =>
