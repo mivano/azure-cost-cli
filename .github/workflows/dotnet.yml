@@ -50,7 +50,7 @@ jobs:
       run: dotnet test --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test_results.trx" --logger "console;verbosity=detailed" --results-directory ./coverage
     - name: Generate coverage report
       run: |
-         dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.4.9
+         dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.6.5
          reportgenerator -reports:"coverage/**/coverage.cobertura.xml" -targetdir:"coverage-report" -reporttypes:"Cobertura;MarkdownSummaryGithub"
        
     - name: Create Test Report
@@ -74,7 +74,7 @@ jobs:
 
     - name: Code Coverage Report
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-      uses: 5monkeys/cobertura-action@master
+      uses: 5monkeys/cobertura-action@2f27e73e22dc84b22849040d2e1c8e5d8b6a4a0a # master on 2024-03-25
       with:
         path: src/coverage-report/Cobertura.xml
         minimum_coverage: 75
