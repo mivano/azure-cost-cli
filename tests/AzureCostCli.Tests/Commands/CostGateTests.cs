@@ -122,6 +122,67 @@ public class CostGateTests
         (await Check(Services([], [Service("VM", 50), Service("VM", 55)]), $"{SpikePeriod} --fixed-amount 100")).ShouldBe((1, 105, 100));
     }
 
+    [Theory]
+    [InlineData(-50, 1, 100)] // Without the credit, the costs went up.
+    [InlineData(50, 0, -100)]
+    public async Task ServiceSpike_AlsoChecksServicesThatAreGone(double previous, int exitCode, double actual)
+    {
+        (await Check(Services([Service("VM", previous)], []), $"{SpikePeriod} --percentage 20")).ShouldBe((exitCode, actual, 20));
+        (await Check(Services([Service("VM", previous), Service("Storage", 10)], [Service("Storage", 10)]), $"{SpikePeriod} --percentage 20"))
+            .ExitCode.ShouldBe(exitCode);
+    }
+
+    // ---- forecast-deviation ----
+
+    /// <summary>A mock with the given total, and a forecast that failed, is empty, or has no amounts in dollars.</summary>
+    private static Mock<ICostRetriever> Forecast(double actual, string forecast, double forecastCost = 0)
+    {
+        var retriever = Days(actual, 0);
+        retriever.Setup(r => r.ForecastError).Returns(forecast == "failed" ? new HttpRequestException("No access") : null);
+        retriever.Setup(r => r.ForecastLacksUsd).Returns(forecast == "no dollars");
+        retriever.Setup(r => r.RetrieveForecastedCosts(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(), It.IsAny<MetricType>(),
+                It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+            .ReturnsAsync(forecast == "no dollars" ? [new CostItem(new DateOnly(2026, 11, 1), forecastCost, 0, "EUR")] : []);
+        return retriever;
+    }
+
+    [Theory]
+    [InlineData(50, "failed")]
+    [InlineData(-50, "failed")]
+    [InlineData(-50, "empty")]
+    [InlineData(-50, "no dollars", -100)]
+    [InlineData(0, "no dollars", -100)]
+    public async Task ForecastDeviation_WithoutTheForecast_IsNotChecked(double actual, string forecast, double forecastCost = 0) =>
+        (await Should.ThrowAsync<InvalidOperationException>(() =>
+            Run(Forecast(actual, forecast, forecastCost), "threshold forecast-deviation --percentage 20 --useUSD")))
+        .Message.ShouldStartWith("Cannot check the forecast deviation");
+
+    [Fact]
+    public async Task ForecastDeviation_OfCostsAndCreditsThatAddUpToZero_NeedsTheForecast()
+    {
+        var retriever = Days(50, -50);
+        retriever.Setup(r => r.ForecastError).Returns(new HttpRequestException("No access"));
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Run(retriever, "threshold forecast-deviation --percentage 20"));
+    }
+
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("empty")]
+    [InlineData("no dollars", 100)]
+    public async Task ForecastDeviation_WithoutCosts_Passes(string forecast, double forecastCost = 0) =>
+        (await Run(Forecast(0, forecast, forecastCost), "threshold forecast-deviation --percentage 20 --useUSD --fail-on-threshold")).ExitCode.ShouldBe(0);
+
+    // ---- The unit ----
+
+    [Theory]
+    [InlineData("daily-change --percentage 80 --fixed-amount 20", "EUR")]
+    [InlineData("daily-change --percentage 20 --fixed-amount 80", "%")]
+    [InlineData("daily-change --fixed-amount 20 --useUSD", "USD")]
+    [InlineData("weekly-average --fixed-amount 20", "EUR")]
+    public async Task Json_HasTheUnitOfTheValues(string command, string unit) =>
+        JsonNode.Parse((await Run(Days(50, 75), $"threshold {command} -o json")).Output)!["Unit"].ShouldNotBeNull().GetValue<string>().ShouldBe(unit);
+
     // ---- US dollars ----
 
     [Theory]

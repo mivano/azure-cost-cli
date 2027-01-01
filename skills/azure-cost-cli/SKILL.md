@@ -66,7 +66,7 @@ Names are case-sensitive, also in `--query` (JMESPath).
 - `allocationCoverage`: object with `Status` (`NoData`, `Measured`, `Pass`, `BelowThreshold`), `Message`, `Currency`, `MinCoveragePercent`, `TotalBilledCost`, `AttributableCost`, `TaggedCost`, `UntaggedCost`, `UnattributedCost`, `CreditOrAdjustmentCost`, `NetCost`, unrounded `TotalCoveragePercent` and `AttributableCoveragePercent`, `PerTagCoverage[]`, `TopUntaggedResources[]`, and `UnattributedBreakdown[]`.
 - `detectAnomalies`: list with `Name`, `DetectionDate`, `AnomalyType` (0 new, 1 removed, 2 significant change, 3 steady growth), `CostDifference`, `Message`, and `Data` with all days. Leave out `Data` with `--query "[].{Name: Name, Date: DetectionDate, Type: AnomalyType, Difference: CostDifference, Message: Message}"`.
 - `budgets`: list with `Name`, `Amount`, `TimeGrain`, `CurrentSpendAmount`, `ForecastAmount`, `Notifications`.
-- `threshold`: object with `SubCommand`, `IsThresholdExceeded`, `ActualValue`, `ThresholdValue` and `Message`. With both `--percentage` and `--fixed-amount`, the values are percentages, unless only the amount triggered.
+- `threshold`: object with `SubCommand`, `IsThresholdExceeded`, `ActualValue`, `ThresholdValue`, `Message` and `Unit` (`%` or the currency of both values). With both `--percentage` and `--fixed-amount`, the values are percentages, unless only the amount triggered.
 
 ## Before you draw a conclusion
 

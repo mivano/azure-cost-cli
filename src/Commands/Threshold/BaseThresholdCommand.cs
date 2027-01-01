@@ -40,14 +40,15 @@ public abstract class BaseThresholdCommand<TSettings> : AsyncCommand<TSettings>
         before == 0 ? (after > 0 ? 100.0 : 0.0) : (after - before) / Math.Abs(before) * 100.0;
 
     /// <summary>
-    /// Returns the change and the limit to show. These are amounts when only --fixed-amount is given, or when only that one
-    /// triggered. Otherwise, they are percentages.
+    /// Returns the change and the limit to show, with their unit. These are amounts when only --fixed-amount is
+    /// given, or when only that one triggered. Otherwise, they are percentages.
     /// </summary>
-    protected static (double Actual, double? Threshold) GetReportedValues(double changePct, double changeAbs, ThresholdSettings settings)
+    protected static (double Actual, double? Threshold, string Unit) GetReportedValues(
+        double changePct, double changeAbs, string currency, ThresholdSettings settings)
     {
         var showsPercentage = settings.Percentage is { } percentage &&
                               (changePct > percentage || !IsExceeded(changePct, changeAbs, settings));
-        return showsPercentage ? (changePct, settings.Percentage) : (changeAbs, settings.FixedAmount);
+        return showsPercentage ? (changePct, settings.Percentage, "%") : (changeAbs, settings.FixedAmount, currency);
     }
 
     /// <summary>

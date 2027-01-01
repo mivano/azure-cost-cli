@@ -55,7 +55,7 @@ public class WeeklyAverageThresholdCommand : BaseThresholdCommand<ThresholdSetti
             ? $"Weekly average daily cost exceeds threshold: average={average:N2} {currency}/day (total={total:N2} {currency} over 7 days), threshold={thresholdValue:N2}"
             : $"Weekly average daily cost within threshold: average={average:N2} {currency}/day (total={total:N2} {currency} over 7 days)";
 
-        var result = new ThresholdResult("weekly-average", exceeded, average, thresholdValue, message);
+        var result = new ThresholdResult("weekly-average", exceeded, average, thresholdValue, message, currency);
 
         await OutputFormatters[settings.Output].WriteThreshold(settings, result);
 

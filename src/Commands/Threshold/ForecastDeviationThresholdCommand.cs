@@ -40,20 +40,22 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
         var forecast = forecastedCosts.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
 
         // Without a forecast there is nothing to compare with. Counting it as zero would raise a false alert.
-        // Without costs, the outcome does not depend on the forecast, as only higher costs exceed the threshold.
-        if (actual > 0 && CostRetriever.ForecastError is { } error)
+        // Without costs or credits there is nothing to check, so that is no error.
+        var hasCosts = actualCosts.Any(c => c.Cost != 0 || c.CostUsd != 0);
+        if (hasCosts && CostRetriever.ForecastError is { } error)
         {
             var status = error is HttpRequestException { StatusCode: { } code } ? $" (status {(int)code})" : "";
             throw new InvalidOperationException(
                 $"Cannot check the forecast deviation, as the request for the forecast failed{status}. {ErrorMessages.Describe(error)}");
         }
 
-        if (forecastedCosts.Count == 0 && actual > 0)
+        if (forecastedCosts.Count == 0 && hasCosts)
             throw new InvalidOperationException(
                 "Cannot check the forecast deviation, as Azure returned no forecast. " +
                 "Azure gives no forecast for a period in the past, or when there is too little usage to base it on.");
 
-        if (settings.UseUSD && actual > 0 && CostRetriever.ForecastLacksUsd)
+        // No costs are still more than a credit in the forecast.
+        if (settings.UseUSD && CostRetriever.ForecastLacksUsd && (hasCosts || forecastedCosts.Any(c => c.Cost < 0)))
             throw new InvalidOperationException(
                 "Cannot check the forecast deviation in US dollars, as Azure returned the forecast without amounts in US dollars. " +
                 "Run the command without --useUSD.");
@@ -67,9 +69,9 @@ public class ForecastDeviationThresholdCommand : BaseThresholdCommand<ThresholdS
             ? $"Forecast deviation exceeds threshold: actual={actual:N2} {currency}, forecast={forecast:N2} {currency}, deviation={deviationAbs:+0.00;-0.00} ({deviationPct:+0.0;-0.0}%)"
             : $"Forecast deviation within threshold: actual={actual:N2} {currency}, forecast={forecast:N2} {currency}, deviation={deviationAbs:+0.00;-0.00} ({deviationPct:+0.0;-0.0}%)";
 
-        var (actualValue, thresholdValue) = GetReportedValues(deviationPct, deviationAbs, settings);
+        var (actualValue, thresholdValue, unit) = GetReportedValues(deviationPct, deviationAbs, currency, settings);
 
-        var result = new ThresholdResult("forecast-deviation", exceeded, actualValue, thresholdValue, message);
+        var result = new ThresholdResult("forecast-deviation", exceeded, actualValue, thresholdValue, message, unit);
 
         await OutputFormatters[settings.Output].WriteThreshold(settings, result);
 

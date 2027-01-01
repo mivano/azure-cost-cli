@@ -57,9 +57,9 @@ public class DailyChangeThresholdCommand : BaseThresholdCommand<ThresholdSetting
             ? $"Daily cost change exceeds threshold: today={todayCost:N2} {currency}, yesterday={yesterdayCost:N2} {currency}, change={changeAbs:+0.00;-0.00} ({changePct:+0.0;-0.0}%)"
             : $"Daily cost change within threshold: today={todayCost:N2} {currency}, yesterday={yesterdayCost:N2} {currency}, change={changeAbs:+0.00;-0.00} ({changePct:+0.0;-0.0}%)";
 
-        var (actualValue, thresholdValue) = GetReportedValues(changePct, changeAbs, settings);
+        var (actualValue, thresholdValue, unit) = GetReportedValues(changePct, changeAbs, currency, settings);
 
-        var result = new ThresholdResult("daily-change", exceeded, actualValue, thresholdValue, message);
+        var result = new ThresholdResult("daily-change", exceeded, actualValue, thresholdValue, message, unit);
 
         await OutputFormatters[settings.Output].WriteThreshold(settings, result);
 
