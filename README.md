@@ -418,7 +418,7 @@ azure-cost threshold service-spike --percentage 50
 | `--fixed-amount` | The highest increase as an amount. For `weekly-average`, the highest average per day. |
 | `--fail-on-threshold` | Exit with code 1 when the threshold is exceeded. Without it, the exit code is 0. |
 
-`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on.
+`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure.
 
 Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold.
 
