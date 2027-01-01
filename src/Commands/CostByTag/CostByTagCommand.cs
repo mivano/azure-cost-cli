@@ -34,13 +34,10 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
 
         await AnsiConsoleExt.StatusAsync(settings.Quiet, "Fetching cost data for resources...", async ctx =>
             {
-                resources = await _costRetriever.RetrieveCostForResources(
+                resources = await _costRetriever.RetrieveCostRowsForTags(
                     settings.Debug,
                     settings.GetScope, settings.Filter,
                     settings.Metric,
-                    // Without meter details, the retriever merges all rows of a resource and keeps only the
-                    // tags common to all rows. We need the tags of each row, so aggregate here instead.
-                    excludeMeterDetails: false,
                     settings.Timeframe,
                     settings.GetFromDate(),
                     settings.GetToDate());

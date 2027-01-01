@@ -361,6 +361,8 @@ public class InputTests
                 new CostDailyItem(Day, "b", 4, 5, "EUR", includeTags ? tags : null),
                 new CostDailyItem(Day.AddDays(1), "a", 25, 30, "EUR", includeTags ? tags : null)
             ]);
+        retriever.Setup(r => r.RetrieveCostRowsForTags(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+            It.IsAny<MetricType>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>())).CallBase();
         retriever.Setup(r => r.RetrieveCostForResources(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(), It.IsAny<MetricType>(),
                 It.IsAny<bool>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
             .ReturnsAsync((bool _, Scope _, string[] _, MetricType _, bool excludeMeterDetails, TimeframeType _, DateOnly _, DateOnly _) =>

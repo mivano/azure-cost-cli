@@ -930,8 +930,18 @@ public class AzureCostApiRetriever : ICostRetriever
 
     public async Task<IEnumerable<CostResourceItem>> RetrieveCostForResources(bool includeDebugOutput,
         Scope scope, string[] filter, MetricType metric, bool excludeMeterDetails, TimeframeType timeFrame,
-        DateOnly from,
-        DateOnly to)
+        DateOnly from, DateOnly to)
+    {
+        var rows = await QueryResourceRows(includeDebugOutput, scope, filter, metric, excludeMeterDetails, timeFrame, from, to);
+        return excludeMeterDetails ? CostResourceAggregator.AggregateByResource(rows) : rows;
+    }
+
+    public Task<IEnumerable<CostResourceItem>> RetrieveCostRowsForTags(bool includeDebugOutput, Scope scope,
+        string[] filter, MetricType metric, TimeframeType timeFrame, DateOnly from, DateOnly to) =>
+        QueryResourceRows(includeDebugOutput, scope, filter, metric, excludeMeterDetails: true, timeFrame, from, to);
+
+    private async Task<IEnumerable<CostResourceItem>> QueryResourceRows(bool includeDebugOutput, Scope scope,
+        string[] filter, MetricType metric, bool excludeMeterDetails, TimeframeType timeFrame, DateOnly from, DateOnly to)
     {
         var uri = DeterminePath(scope, "/providers/Microsoft.CostManagement/query?api-version=2023-03-01&$top=5000");
 
@@ -1086,11 +1096,6 @@ public class AzureCostApiRetriever : ICostRetriever
                 chargeType, resourceGroupName, publisherType, serviceName, serviceTier, meter, tags, currency);
 
             items.Add(item);
-        }
-
-        if (excludeMeterDetails)
-        {
-            return CostResourceAggregator.AggregateByResource(items);
         }
 
         return items;
