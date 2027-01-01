@@ -1,3 +1,4 @@
+using AzureCostCli.Commands;
 using AzureCostCli.CostApi;
 using Shouldly;
 using Xunit;
@@ -9,7 +10,7 @@ public class AggregateByResourceTests
     [Fact]
     public void RepeatedLocation_IsShownOnce()
     {
-        var result = AzureCostApiRetriever.AggregateByResource(new[]
+        var result = CostResourceAggregator.AggregateByResource(new[]
         {
             Item("vm-example", "EU North"),
             Item("vm-example", "EU North"),
@@ -22,7 +23,7 @@ public class AggregateByResourceTests
     [Fact]
     public void DifferentLocations_AreKeptInFirstSeenOrder()
     {
-        var result = AzureCostApiRetriever.AggregateByResource(new[]
+        var result = CostResourceAggregator.AggregateByResource(new[]
         {
             Item("vm-example", "US West"),
             Item("vm-example", "US East 2"),
@@ -35,7 +36,7 @@ public class AggregateByResourceTests
     [Fact]
     public void Costs_AreSummedPerResource_IncludingRowsInTheSameLocation()
     {
-        var result = AzureCostApiRetriever.AggregateByResource(new[]
+        var result = CostResourceAggregator.AggregateByResource(new[]
         {
             Item("vm-example", "EU North", 1.5, 2),
             Item("vm-other", "EU North", 10, 20),
@@ -49,9 +50,151 @@ public class AggregateByResourceTests
         result[1].CostUSD.ShouldBe(20);
     }
 
-    private static CostResourceItem Item(string name, string location, double cost = 1, double costUsd = 1) =>
-        new(cost, costUsd,
-            $"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Compute/virtualMachines/{name}",
-            "microsoft.compute/virtualmachines", location, "Usage", "rg-example", "Azure", null, null, null,
-            new Dictionary<string, string>(), "EUR");
+    [Fact]
+    public void ResourceIds_ThatDifferInCase_AreMergedIntoOneLine()
+    {
+        var result = CostResourceAggregator.AggregateByResource(new[]
+        {
+            Item("vm-example", "EU North", 1, 2),
+            Item("VM-Example", "EU North", 3, 4) with { ResourceId = Id("VM-Example").ToUpperInvariant() }
+        });
+
+        var line = result.ShouldHaveSingleItem();
+        line.Cost.ShouldBe(4);
+        line.CostUSD.ShouldBe(6);
+        line.ResourceId.ShouldBe(Id("vm-example"));
+    }
+
+    [Fact]
+    public void Tags_OnlyContainTheTagsThatAreEqualOnAllRows()
+    {
+        var result = CostResourceAggregator.AggregateByResource(new[]
+        {
+            Item("vm-example", "EU North", tags: new() { ["env"] = "prod", ["owner"] = "a", ["only-first"] = "x" }),
+            Item("vm-example", "EU North", tags: new() { ["ENV"] = "PROD", ["owner"] = "b" }),
+            Item("vm-example", "EU North", tags: new() { ["env"] = "prod", ["owner"] = "a" })
+        });
+
+        var tags = result.ShouldHaveSingleItem().Tags;
+        tags.Keys.ShouldBe(["env"]);
+        tags["env"].ShouldBe("prod");
+    }
+
+    [Fact]
+    public void Tags_AreEmpty_WhenOneRowHasNone()
+    {
+        var result = CostResourceAggregator.AggregateByResource(new[]
+        {
+            Item("vm-example", "EU North", tags: new() { ["env"] = "prod" }),
+            Item("vm-example", "EU North")
+        });
+
+        result.ShouldHaveSingleItem().Tags.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void SingleRow_KeepsItsTags()
+    {
+        var result = CostResourceAggregator.AggregateByResource(new[]
+        {
+            Item("vm-example", "EU North", tags: new() { ["env"] = "prod", ["owner"] = "a" })
+        });
+
+        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void MeterDetails_AreRemoved()
+    {
+        var result = CostResourceAggregator.AggregateByResource(new[]
+        {
+            Item("vm-example", "EU North") with { ServiceName = "Virtual Machines", ServiceTier = "Dv5", Meter = "D2s" }
+        });
+
+        var line = result.ShouldHaveSingleItem();
+        line.ServiceName.ShouldBeNull();
+        line.ServiceTier.ShouldBeNull();
+        line.Meter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task JsonCostRetriever_UsesTheSameAggregation()
+    {
+        var rows = new[]
+        {
+            Item("vm-example", "EU North", 1, 2, new() { ["env"] = "prod", ["owner"] = "a" }) with { Meter = "D2s" },
+            Item("vm-example", "EU North", 3, 4, new() { ["env"] = "prod", ["owner"] = "b" }) with
+                { Meter = "D4s", ResourceId = Id("vm-example").ToUpperInvariant() }
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(rows);
+        var retriever = JsonCostRetriever.Parse(json, "costByResource");
+
+        var result = (await retriever.RetrieveCostForResources(false, Scope.Subscription(Guid.Empty), [], default, true,
+            default, default, default)).ToList();
+
+        result.ShouldBeEquivalentTo(CostResourceAggregator.AggregateByResource(rows));
+        result.ShouldHaveSingleItem().Tags.Keys.ShouldBe(["env"]);
+    }
+
+    [Fact]
+    public async Task DemoCostRetriever_UsesTheSameAggregation()
+    {
+        var demo = new DemoCostRetriever(new DateOnly(2026, 6, 15));
+        var scope = Scope.Subscription(DemoCostRetriever.SubscriptionId);
+
+        var detailed = (await demo.RetrieveCostForResources(false, scope, [], default, false, TimeframeType.MonthToDate,
+            default, default)).ToList();
+        var merged = (await demo.RetrieveCostForResources(false, scope, [], default, true, TimeframeType.MonthToDate,
+            default, default)).ToList();
+
+        merged.ShouldBeEquivalentTo(CostResourceAggregator.AggregateByResource(detailed));
+        merged.Select(m => m.ResourceId).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(merged.Count);
+    }
+
+    [Fact]
+    public void GetCommonTags_IsFastForLargeInput()
+    {
+        // One resource whose tags are all equal, the worst case: the old code scanned every row per tag and took 8-13 s here.
+        var rows = Enumerable.Range(0, 2_000).Select(_ =>
+            Item("vm-example", "EU North", tags: Enumerable.Range(0, 500).ToDictionary(t => $"tag{t}", _ => "same"))).ToList();
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = CostResourceAggregator.AggregateByResource(rows);
+        watch.Stop();
+
+        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(500);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void GetCommonTags_WithoutRows_IsEmpty() =>
+        CostResourceAggregator.GetCommonTags([]).ShouldBeEmpty();
+
+    [Fact]
+    public async Task JsonCostRetriever_MergesRowsWithoutMeterDetails()
+    {
+        // An older file: no meter details, but case-variant IDs and tags that differ between the rows.
+        var rows = new[]
+        {
+            Item("vm-example", "EU North", 1, 2, new() { ["env"] = "prod", ["owner"] = "a" }),
+            Item("vm-example", "EU North", 3, 4, new() { ["env"] = "prod", ["owner"] = "b" }) with
+                { ResourceId = Id("vm-example").ToUpperInvariant() }
+        };
+        var retriever = JsonCostRetriever.Parse(System.Text.Json.JsonSerializer.Serialize(rows), "costByResource");
+
+        var result = (await retriever.RetrieveCostForResources(false, Scope.Subscription(Guid.Empty), [], default, true,
+            default, default, default)).ToList();
+
+        var item = result.ShouldHaveSingleItem();
+        item.Cost.ShouldBe(4);
+        item.Tags.Keys.ShouldBe(["env"]);
+    }
+
+    private static string Id(string name) =>
+        $"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Compute/virtualMachines/{name}";
+
+    private static CostResourceItem Item(string name, string location, double cost = 1, double costUsd = 1,
+        Dictionary<string, string>? tags = null) =>
+        new(cost, costUsd, Id(name), "microsoft.compute/virtualmachines", location, "Usage", "rg-example", "Azure", null, null, null,
+            tags ?? new Dictionary<string, string>(), "EUR");
 }

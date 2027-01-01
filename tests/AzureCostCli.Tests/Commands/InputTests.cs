@@ -373,7 +373,7 @@ public class InputTests
                     new(2, 3, Id + "vm-b", "microsoft.compute/virtualmachines", "West Europe", "Usage", "rg-a", "Microsoft", "Virtual Machines", "Dv5", "D4s", [], "EUR"),
                     new(0.05, 0.06, Id + "vm-b", "microsoft.compute/virtualmachines", "Unknown", "Usage", "rg-a", "Microsoft", "Bandwidth", "Standard", "Data", tags, "EUR")
                 ];
-                rows = excludeMeterDetails ? AzureCostApiRetriever.AggregateByResource(rows) : rows;
+                rows = excludeMeterDetails ? CostResourceAggregator.AggregateByResource(rows) : rows;
                 return rows;
             });
 

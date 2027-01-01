@@ -172,7 +172,9 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool, and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool (UTC), and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today. Azure usually has no costs for today yet, so "Today" is then 0 in the `json`, `text` and `markdown` output.
+
+When the period ended more than 29 days ago (`--to` or `TheLastMonth`), these totals count back from the last day of the period instead (for `TheLastMonth`, the last day with costs). The `json` output shows the day they count from as `totals.anchorDate` (`diff -o json` has it too), and `text` and `markdown` use the dates (`2026-03-31`) instead of "Today" and "Yesterday". The `console` output counts from the last day with costs when that is before today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 
@@ -192,7 +194,7 @@ azure-cost costByResource --exclude-meter-details --top 4
 
 ![Table of the four most expensive resources with type, location, resource group, tags and cost.](docs/screenshots/cost-by-resource.png)
 
-- Without `--exclude-meter-details`, there is a row per meter of each resource. With it, each resource is listed once and its locations are combined. JSON has the most details.
+- Without `--exclude-meter-details`, there is a row per meter of each resource. With it, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
 - `--top 10` shows only the first 10 resources. `0` shows all (default).
 - `--sort` is `cost` (default, highest first), `cost-asc`, `name`, `resource-group`, `resource-type` or `location`.
 - Terminals that support links open the resource in the Azure portal when you click its name.
@@ -481,7 +483,8 @@ Shortened to one item per list:
     "yesterdayCost": 134.4822,
     "lastSevenDaysCost": 1110.3972,
     "lastThirtyDaysCost": 3986.6586999999995,
-    "totalCostInTimeframe": 3986.6586999999995
+    "totalCostInTimeframe": 3986.6586999999995,
+    "anchorDate": "2026-12-15"
   },
   "cost": [
     { "Date": "2026-12-01", "Cost": 147.8198, "Currency": "EUR", "CostUsd": 172.9492 }
@@ -593,7 +596,7 @@ azure-cost costByTag --input resources.json --tag owner
 - Options for the request, such as the scope, the period, `--filter`, `--metric` and `--dimension`, belong in the first call. With `--input` they give an error.
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
-- "Today" and "Yesterday" count from the day you read the file, not from the day you made it.
+- "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, which is the day you made the file, or the end of the period for a file made for a period that ended more than 29 days before, so the totals stay the same. Files from earlier versions count from the earlier of `query.to` and the last day with costs when that is more than 29 days ago, and from the day you read the file otherwise.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.

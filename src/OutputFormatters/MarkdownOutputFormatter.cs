@@ -30,20 +30,9 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
 
         var hasCosts = accumulatedCostDetails.Costs.Any();
         
-        var output = new
-        {
-            costs = new
-            {
-                todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
-                yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
-                    .Sum(a =>settings.UseUSD ? a.CostUsd :a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :a.Cost),
-                totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
-            },
-        };
+        var today = DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime);
+        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs,
+            CostTotals.PeriodAnchor(settings, accumulatedCostDetails, today), today, settings.UseUSD);
 
         var currency = settings.UseUSD ? "USD" : (hasCosts ? accumulatedCostDetails.Costs.FirstOrDefault()?.Currency : accumulatedCostDetails.ForecastedCosts.FirstOrDefault()?.Currency);
         var culture = CultureInfo.GetCultureInfo("en-US");
@@ -60,11 +49,11 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
             Console.WriteLine();
             Console.WriteLine("|Period|Amount|");
             Console.WriteLine("|---|---:|");
-            Console.WriteLine($"|Today|{output.costs.todaysCost:N2} {currency}|");
-            Console.WriteLine($"|Yesterday|{output.costs.yesterdayCost:N2} {currency}|");
-            Console.WriteLine($"|Last 7 days|{output.costs.lastSevenDaysCost:N2} {currency}|");
-            Console.WriteLine($"|Last 30 days|{output.costs.lastThirtyDaysCost:N2} {currency}|");
-            Console.WriteLine($"|Total cost in timeframe|{output.costs.totalCostInTimeframe:N2} {currency}|");
+            Console.WriteLine($"|{totals.TodayLabel}|{totals.Today:N2} {currency}|");
+            Console.WriteLine($"|{totals.YesterdayLabel}|{totals.Yesterday:N2} {currency}|");
+            Console.WriteLine($"|Last 7 days|{totals.LastSevenDays:N2} {currency}|");
+            Console.WriteLine($"|Last 30 days|{totals.LastThirtyDays:N2} {currency}|");
+            Console.WriteLine($"|Total cost in timeframe|{totals.Total:N2} {currency}|");
         }
         else
         {
@@ -215,7 +204,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD")
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null)
     {
 
         if (settings.ExcludeMeterDetails)

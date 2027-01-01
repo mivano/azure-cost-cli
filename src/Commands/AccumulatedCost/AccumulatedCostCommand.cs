@@ -139,7 +139,10 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                 }
 
                 accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
-                    breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts) { Budgets = budgets };
+                    breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
+                {
+                    Budgets = budgets, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate
+                };
 
             });
 

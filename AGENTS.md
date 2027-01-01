@@ -27,6 +27,7 @@ src/
 │   ├── AzureCostApiRetriever.cs    # Calls Azure Cost Management REST API
 │   ├── JsonCostRetriever.cs        # Costs from earlier JSON output (--input)
 │   ├── DemoCostRetriever.cs        # Invented costs (--demo)
+│   ├── CostResourceAggregator.cs   # Merges cost rows per resource (--exclude-meter-details, costByTag)
 │   ├── AzurePriceRetriever.cs      # Calls Azure Retail Prices API
 │   ├── AzureRegionsRetriever.cs    # Calls Azure Regions API
 │   └── AzureApiException.cs        # Error response of an Azure API (status, code, message)

@@ -17,7 +17,6 @@ using AzureCostCli.CostApi;
 using DevLab.JmesPath;
 using Spectre.Console;
 using Spectre.Console.Json;
-using Spectre.Console.Rendering;
 
 namespace AzureCostCli.OutputFormatters;
 
@@ -27,20 +26,21 @@ public class JsonOutputFormatter : BaseOutputFormatter
         WriteAccumulatedCost(settings, accumulatedCostDetails,
             accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost));
 
-    private static Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
+    private Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
     {
+        var today = DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime);
+        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs,
+            CostTotals.PeriodAnchor(settings, accumulatedCostDetails, today), today, settings.UseUSD);
         var output = new
         {
             totals = new
             {
-                todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                totalCostInTimeframe = total
+                todaysCost = totals.Today,
+                yesterdayCost = totals.Yesterday,
+                lastSevenDaysCost = totals.LastSevenDays,
+                lastThirtyDaysCost = totals.LastThirtyDays,
+                totalCostInTimeframe = total,
+                anchorDate = totals.Anchor
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),
             forecastedCosts = accumulatedCostDetails.ForecastedCosts.OrderByDescending(a => a.Date)
@@ -86,7 +86,7 @@ public class JsonOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD")
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null)
     {
         WriteJson(settings, resources);
         
@@ -258,8 +258,9 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                 Console.Write(json);
                 break;
             case OutputFormat.Jsonc:
-                AnsiConsole.Write(new UnwrappedRenderable(
+                AnsiConsole.Write(
                     new JsonText(json) { Indentation = "  " } // Same indentation as the Json output
+                        .NoWrap() // Line breaks inside strings would make the JSON invalid
                         .BracesColor(Color.Red)
                         .BracketColor(Color.Green)
                         .ColonColor(Color.Blue)
@@ -267,21 +268,11 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
                         .StringColor(Color.Green)
                         .NumberColor(Color.Blue)
                         .BooleanColor(Color.Red)
-                        .NullColor(Color.Green)));
+                        .NullColor(Color.Green));
                 break;
             default:
                 throw new ArgumentException($"JsonOutputFormatter does not support output format: {settings.Output}");
         }
-    }
-
-    /// <summary>
-    /// Renders its content without wrapping at the console width. Wrapping would insert line breaks
-    /// inside JSON string values, which makes the output invalid JSON.
-    /// </summary>
-    private sealed class UnwrappedRenderable(IRenderable inner) : Renderable
-    {
-        protected override IEnumerable<Segment> Render(RenderOptions options, int maxWidth)
-            => inner.Render(options, int.MaxValue);
     }
 
     

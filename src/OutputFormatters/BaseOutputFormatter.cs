@@ -13,12 +13,24 @@ using AzureCostCli.CostApi;
 
 namespace AzureCostCli.OutputFormatters;
 
+/// <summary>
+/// The totals of all resources, also the ones that --top leaves out. Resources are the distinct resource IDs (ignoring case).
+/// <c>totalCost</c> of the formatter is the net total, including credits; the chart needs the gross positive costs.
+/// </summary>
+/// <param name="PositiveCount">The number of resources with a positive cost.</param>
+/// <param name="PositiveCost">The sum of the costs of those resources.</param>
+/// <param name="Credits">The sum of the resources with a negative cost (zero or less).</param>
+public sealed record ResourceTotals(int PositiveCount, double PositiveCost, double Credits);
+
 public abstract class BaseOutputFormatter
 {
+    /// <summary>The clock for "today" in the totals. Tests replace it.</summary>
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     public abstract Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails);
 
     public abstract Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD");
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null);
     
     public abstract Task WriteBudgets(BudgetsSettings settings, IEnumerable<BudgetItem> budgets);
 
@@ -65,4 +77,7 @@ public record AccumulatedCostDetails(
 {
     /// <summary>The budgets of the scope, or null when they could not be retrieved. Only used by the cumulative chart.</summary>
     public IReadOnlyList<BudgetItem>? Budgets { get; init; }
+
+    /// <summary>The date from which the totals were counted in the file that is read with --input. Null otherwise.</summary>
+    public DateOnly? AnchorDate { get; init; }
 }
