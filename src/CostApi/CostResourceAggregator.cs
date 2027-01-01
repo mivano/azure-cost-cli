@@ -11,10 +11,12 @@ public static class CostResourceAggregator
     /// returns the same ID in different cases. The costs are summed and the locations combined (a resource can have
     /// rows in West Europe and Intercontinental, which becomes "West Europe, Intercontinental"). The meter details are removed.
     /// Only the tags that are equal on all rows are kept, so an item never shows a tag that holds for part of its cost.
+    /// Rows without costs or without a currency are added to the row of the (first) currency with costs.
     /// Rows without a resource ID become one item (per currency) as well. The order is that of the first row of each resource.
     /// </summary>
     public static List<CostResourceItem> AggregateByResource(IEnumerable<CostResourceItem> rows) =>
-        rows.GroupBy(row => ((row.ResourceId ?? string.Empty).ToUpperInvariant(), row.Currency?.ToUpperInvariant()))
+        rows.GroupBy(row => row.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(SplitByCurrency)
             .Select(group =>
             {
                 var items = group.ToList();
@@ -23,6 +25,7 @@ public static class CostResourceAggregator
                     Cost = items.Sum(row => row.Cost),
                     CostUSD = items.Sum(row => row.CostUSD),
                     ResourceId = items[0].ResourceId ?? string.Empty,
+                    Currency = group.Key,
                     ResourceLocation = string.Join(", ",
                         items.Select(row => row.ResourceLocation).Distinct(StringComparer.OrdinalIgnoreCase)),
                     ServiceName = null,
@@ -32,6 +35,16 @@ public static class CostResourceAggregator
                 };
             })
             .ToList();
+
+    private static IEnumerable<IGrouping<string, CostResourceItem>> SplitByCurrency(IEnumerable<CostResourceItem> resource)
+    {
+        var rows = resource.ToList();
+        var currencies = rows.Where(row => !string.IsNullOrWhiteSpace(row.Currency) && (row.Cost != 0 || row.CostUSD != 0))
+            .Select(row => row.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        return rows.GroupBy(row => currencies.Find(c => c.Equals(row.Currency, StringComparison.OrdinalIgnoreCase))
+                                   ?? currencies.FirstOrDefault() ?? row.Currency, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Returns the tags that all rows share (keys and values compared without regard to case), with the key as on the first row.

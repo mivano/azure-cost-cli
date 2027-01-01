@@ -179,6 +179,20 @@ public class AggregateByResourceTests
         rows.Select(r => (r.Cost, r.CostUSD)).ShouldBe([(6, 8), (3, 3)]);
     }
 
+    [Theory]
+    [InlineData("EUR 9 10", "EUR 5 6", " 3 3", "USD 0 0", "EUR 1 1")] // no currency, and no costs
+    [InlineData("EUR 9 10", " 3 3", "USD 0 0", "eur 6 7")] // also when these come first
+    [InlineData("EUR 8 9,USD 2 2", " 3 3", "EUR 5 6", "USD 2 2", "JPY 0 0")] // the first currency
+    [InlineData("EUR 0 5", "EUR 0 5", "USD 0 0")] // only dollars
+    [InlineData("EUR 0 0,USD 0 0", "EUR 0 0", "USD 0 0")]
+    [InlineData(" 3 3", " 1 1", " 2 2")]
+    public void RowsWithoutCostsOrCurrency_AreAddedToTheCurrencyWithCosts(string expected, params string[] rows)
+    {
+        var items = rows.Select(r => r.Split(' ')).Select(r => Item("vm", "EU North", int.Parse(r[1]), int.Parse(r[2])) with { Currency = r[0] });
+
+        string.Join(',', CostResourceAggregator.AggregateByResource(items).Select(r => $"{r.Currency.ToUpperInvariant()} {r.Cost} {r.CostUSD}")).ShouldBe(expected);
+    }
+
     [Fact]
     public void GetCommonTags_WithoutRows_IsEmpty() =>
         CostResourceAggregator.GetCommonTags([]).ShouldBeEmpty();

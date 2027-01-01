@@ -209,6 +209,23 @@ public class MixedCurrencyOutputTests
     // ---- The rows of one resource ----
 
     [Fact]
+    public async Task ResourceWithARowWithoutCurrency_IsListedOnce()
+    {
+        var json = Rows(Resource("vm-a", 100, 110, "EUR"), Resource("vm-a", 5, 5, ""));
+
+        var result = await Run(json, "costByResource", "-o", "text");
+
+        result.Output.Split("vm-a").Length.ShouldBe(2);
+        result.Output.ShouldContain("105.00 EUR");
+    }
+
+    [Theory]
+    [InlineData("costByResource", "--exclude-meter-details")]
+    [InlineData("costByTag", "--tag", "owner")]
+    public async Task RowsWithoutCosts_GiveNoExtraRow(params string[] command) =>
+        (await Run(Input("costByResource", firstCost: 0), [.. command, "-o", "json"])).Output.ShouldNotContain("EUR", Case.Sensitive);
+
+    [Fact]
     public async Task WithoutMeterDetails_FailIfOver_SeesAllCurrencies() =>
         (await Should.ThrowAsync<InvalidOperationException>(() =>
             Run(Input("costByResource"), "costByResource", "--exclude-meter-details", "-o", "csv", "--fail-if-over", "120")))
@@ -373,7 +390,8 @@ public class MixedCurrencyOutputTests
     [InlineData(false, "EUR 100 110", "EUR -5 0")] // a credit
     [InlineData(true, "EUR 100 110", "EUR 50 0", "EUR -60 0")] // the credit does not hide the costs
     [InlineData(false, "EUR 100 110", "EUR 0.004 0", "EUR 0.004 0")] // too small to show
-    [InlineData(true, "EUR 100 110", "EUR 0.006 0", "EUR 0.006 0")]
+    [InlineData(false, "EUR 100 110", "EUR 0.006 0", "EUR 0.006 0")] // each is too small
+    [InlineData(true, "EUR 0.006 0", "EUR 0.006 0")] // no row has dollars
     [InlineData(false, "JPY 15000 100", "JPY 1 0")] // less than a cent
     [InlineData(false, "EUR 0.004 0")]
     [InlineData(false, "EUR 0 0")]

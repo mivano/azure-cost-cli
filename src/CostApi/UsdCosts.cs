@@ -74,9 +74,9 @@ public static class UsdCosts
     }
 
     /// <summary>
-    /// Finds a currency with costs that lack dollars. Azure can return very small costs with zero dollars, so this
-    /// estimates the missing dollars with the other rows, and only reports it when they would be visible. Credits only
-    /// count when no row has dollars: without them, the costs are too high and not too low.
+    /// Finds a currency with costs that lack dollars. When other rows have dollars, this estimates the missing dollars of
+    /// each row, and only reports it when they would be visible: a few tiny rows must not stop a command. Credits only count
+    /// when no row has dollars: without them, the costs are too high and not too low.
     /// </summary>
     internal static bool TryFindMissing(IEnumerable<(string Currency, double Cost, double CostUsd)> costs,
         [NotNullWhen(true)] out string? currency)
@@ -96,7 +96,7 @@ public static class UsdCosts
             var billed = known.Sum(r => Math.Abs(r.Cost));
             // Without a rate, assume that one unit is one dollar
             var dollarsPerUnit = billed == 0 ? 1 : known.Sum(r => Math.Abs(r.CostUsd)) / billed;
-            return rows.Where(r => r.CostUsd == 0 && r.Cost > 0).Sum(r => r.Cost) * dollarsPerUnit >= visible;
+            return rows.Any(r => r.CostUsd == 0 && r.Cost * dollarsPerUnit >= visible);
         }
     }
 
