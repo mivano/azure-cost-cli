@@ -85,13 +85,13 @@ public sealed class JsonCostRetriever : ICostRetriever
                     var days = root.Deserialize<List<DailyCostFile>>(Options)!;
                     result.Dimension = days.Select(d => d.Dimension).FirstOrDefault(d => d != null);
                     result._dailyCosts = days.SelectMany(d => d.Items.Select(i =>
-                        new CostDailyItem(d.Date, i.Name, i.Cost, i.CostUsd, i.Currency, i.Tags))).ToList();
+                        new CostDailyItem(d.Date, i.Name ?? string.Empty, i.Cost, i.CostUsd, i.Currency, i.Tags))).ToList();
                     break;
                 case CostByResource:
-                    result._resources = root.Deserialize<List<CostResourceItem>>(Options)!;
+                    result._resources = root.Deserialize<List<CostResourceItem>>(Options)!.Select(CheckResource).ToList();
                     break;
                 case Budgets:
-                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!.Select(NormalizeBudgetDates).ToList();
+                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!.Select(NormalizeBudget).ToList();
                     break;
             }
 
@@ -103,12 +103,33 @@ public sealed class JsonCostRetriever : ICostRetriever
         }
     }
 
+    private static CostResourceItem CheckResource(CostResourceItem resource) => resource with
+    {
+        ResourceId = resource.ResourceId ?? throw new InvalidDataException("It has a resource without a ResourceId."),
+        ResourceType = resource.ResourceType ?? string.Empty,
+        ResourceGroupName = resource.ResourceGroupName ?? string.Empty,
+        Tags = resource.Tags ?? []
+    };
+
     /// <summary>
-    /// Files from earlier versions have dates with an offset, which the deserializer converts to local time.
+    /// Files from earlier versions have null for notifications and contacts that Azure did not return.
+    /// They also have dates with an offset, which the deserializer converts to local time.
     /// Budget dates are UTC dates, as local time moves them a day back west of UTC.
     /// </summary>
-    internal static BudgetItem NormalizeBudgetDates(BudgetItem budget) =>
-        budget with { StartDate = ToUtc(budget.StartDate), EndDate = ToUtc(budget.EndDate) };
+    internal static BudgetItem NormalizeBudget(BudgetItem budget) => budget with
+    {
+        Name = budget.Name ?? string.Empty,
+        TimeGrain = budget.TimeGrain ?? string.Empty,
+        StartDate = ToUtc(budget.StartDate),
+        EndDate = ToUtc(budget.EndDate),
+        Notifications = (budget.Notifications ?? []).OfType<Notification>().Select(n => n with
+        {
+            Operator = n.Operator ?? string.Empty,
+            ContactEmails = n.ContactEmails ?? [],
+            ContactRoles = n.ContactRoles ?? [],
+            ContactGroups = n.ContactGroups ?? []
+        }).ToList()
+    };
 
     private static DateTime ToUtc(DateTime value) =>
         value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
@@ -162,7 +183,7 @@ public sealed class JsonCostRetriever : ICostRetriever
             ToItems(file.ByServiceNames, c => c.ServiceName),
             ToItems(file.ByLocation, c => c.Location),
             ToItems(file.ByResourceGroup, c => c.ResourceGroup),
-            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList(), AnchorDate = file.Totals?.AnchorDate };
+            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudget).ToList(), AnchorDate = file.Totals?.AnchorDate };
 
         static List<CostNamedItem> ToItems(List<NamedCost> costs, Func<NamedCost, string?> getName) =>
             costs.Select(c => new CostNamedItem(getName(c) ?? string.Empty, c.Cost, c.CostUsd, c.Currency)).ToList();

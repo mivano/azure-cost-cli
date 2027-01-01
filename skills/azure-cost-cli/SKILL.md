@@ -45,7 +45,7 @@ azure-cost accumulatedCost --input costs.json -o json --quiet --query "byService
 
 Useful dimensions: `ResourceGroupName` (default), `ServiceName`, `ResourceId`, `MeterCategory`, `ResourceLocation`.
 
-Period: `--from 2026-12-01 --to 2026-12-25`. Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today.
+Period: `--from 2026-12-01 --to 2026-12-25`. Or use `-t TheLastMonth`, `-t MonthToDate` and so on. The default is the billing month until today. `budgets`, `regions`, and `diff` with files give an error with a period, `--filter` or `--metric`. `threshold daily-change` and `weekly-average` have a fixed period, and `what-if` only takes `--from` and `--to`.
 
 Filter: `--filter "ResourceGroupName=rg-a;rg-b" --filter "owner=team"`. A name that is not a known property is a tag.
 
@@ -61,7 +61,7 @@ Names are case-sensitive, also in `--query` (JMESPath).
 
 - `accumulatedCost`: object with `totals` (`todaysCost`, `yesterdayCost`, `lastSevenDaysCost`, `lastThirtyDaysCost`, `totalCostInTimeframe`, `anchorDate`: the day the first four count back from, today (UTC), or the last day with costs when the period has ended), `cost[]` and `forecastedCosts[]` (`Date`, `Cost`, `Currency`, `CostUsd`), `byServiceNames[]` (`ServiceName`), `ByLocation[]` (`Location`), `ByResourceGroup[]` (`ResourceGroup`), `subscription`, `query`.
 - `dailyCosts`: list of days with `Date`, `Dimension` and `Items[]` (`Name`, `Cost`, `Currency`, `CostUsd`).
-- `costByResource`: list with `ResourceId`, `ResourceType`, `ResourceGroupName`, `ServiceName`, `Meter`, `Tags`, `Cost`, `CostUSD`, `Currency`. There is a row per meter, so add them up per `ResourceId`.
+- `costByResource`: list with `ResourceId`, `ResourceType`, `ResourceGroupName`, `ServiceName`, `Meter`, `Tags`, `Cost`, `CostUSD`, `Currency`. There is a row per meter, so add them up per `ResourceId`. Ignore case when you compare a `ResourceId`, as Azure returns the same ID in different cases. With `--exclude-meter-details` there is one row per resource, with only the tags that all its rows share.
 - `costByTag`: object with tag, then value, then a list of resources. Use `-o text` for the totals per value.
 - `allocationCoverage`: object with `Status` (`NoData`, `Measured`, `Pass`, `BelowThreshold`), `Message`, `Currency`, `MinCoveragePercent`, `TotalBilledCost`, `AttributableCost`, `TaggedCost`, `UntaggedCost`, `UnattributedCost`, `CreditOrAdjustmentCost`, `NetCost`, unrounded `TotalCoveragePercent` and `AttributableCoveragePercent`, `PerTagCoverage[]`, `TopUntaggedResources[]`, and `UnattributedBreakdown[]`.
 - `detectAnomalies`: list with `Name`, `DetectionDate`, `AnomalyType` (0 new, 1 removed, 2 significant change, 3 steady growth), `CostDifference`, `Message`, and `Data` with all days. Leave out `Data` with `--query "[].{Name: Name, Date: DetectionDate, Type: AnomalyType, Difference: CostDifference, Message: Message}"`.
@@ -83,7 +83,7 @@ azure-cost allocationCoverage --input resources.json --tag owner --min-coverage 
 azure-cost threshold service-spike --percentage 50 --from 2026-12-01 --to 2026-12-25 --fail-on-threshold -o json --quiet
 ```
 
-0 is OK, 1 is over the limit, and 255 (-1) is an error. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
+0 is OK, 1 is over the limit, and 255 (-1) is an error. `threshold forecast-deviation` gives 255 when there are costs but no forecast: read stderr to see whether Azure has none or the request failed. Without `--fail-on-threshold`, `threshold` and `allocationCoverage` return 0 also when the limit is exceeded or coverage is below `--min-coverage`. `--fail-if-over` only works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`.
 
 ## Errors
 

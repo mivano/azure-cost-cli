@@ -275,7 +275,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             var tree = new Tree("Cost by resources");
             tree.Guide(TreeGuide.Line);
 
-            foreach (var resource in resources)
+            var meters = resources.ToLookup(a => a.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            foreach (var resource in MergeMeters(settings, resources))
             {
                 var table = new Table()
                     .Border(TableBorder.SimpleHeavy)
@@ -306,9 +307,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Meter")
                     .AddColumn("Cost", column => column.RightAligned());
 
-                foreach (var metered in resources
-                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
-                             .OrderByDescending(a => a.Cost))
+                foreach (var metered in meters[resource.ResourceId].OrderByDescending(a => a.Cost))
                 {
                     subTable.AddRow(new Markup(metered.ServiceName.EscapeMarkup()),
                         new Markup(metered.ServiceTier.EscapeMarkup()),
@@ -632,7 +631,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var item in groupedByName)
         {
-            var n = tree.AddNode($"[dim]{settings.Dimension}[/]: [bold]{item.Key}[/]");
+            var n = tree.AddNode($"[dim]{settings.Dimension.EscapeMarkup()}[/]: [bold]{item.Key.EscapeMarkup()}[/]");
 
             foreach (var anomaly in item.GroupBy(a => a.AnomalyType))
             {
@@ -802,13 +801,13 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var (resource, prices) in pricesByRegion)
         {
-            var n = tree.AddNode($"[dim]Resource[/]: [bold]{resource.properties.resourceName}[/]");
+            var n = tree.AddNode($"[dim]Resource[/]: [bold]{resource.properties.resourceName.EscapeMarkup()}[/]");
             var currentPriceRegion = prices.First(a => a.Location == resource.properties.resourceLocation);
             
-            n.AddNode($"[dim]Group[/]: [bold]{resource.properties.resourceGroup}[/]");
-            n.AddNode($"[dim]Product[/]: [bold]{resource.properties.product}[/]");
+            n.AddNode($"[dim]Group[/]: [bold]{resource.properties.resourceGroup.EscapeMarkup()}[/]");
+            n.AddNode($"[dim]Product[/]: [bold]{resource.properties.product.EscapeMarkup()}[/]");
             n.AddNode(
-                $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure})");
+                $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure.EscapeMarkup()})");
             n.AddNode(
                 $"[dim]Current cost[/]: [bold]{Money.FormatMoney(resource.properties.quantity * resource.properties.effectivePrice, resource.properties.billingCurrency)}[/]");
 
@@ -848,8 +847,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
                 resourceTable.AddRow(
                     new Markup(price.Location == resource.properties.resourceLocation
-                        ? $"[bold green]{price.Location}[/]"
-                        : price.Location),
+                        ? $"[bold green]{price.Location.EscapeMarkup()}[/]"
+                        : price.Location.EscapeMarkup()),
                     new Money(price.RetailPrice, price.CurrencyCode, 6),
                     new Money(price.RetailPrice * resource.properties.quantity, price.CurrencyCode),
                     deviation > 0 ? new Markup($"[red]{deviation:N2}%[/]") : new Markup($"[green]{deviation:N2}%[/]"),

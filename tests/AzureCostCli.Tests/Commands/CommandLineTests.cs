@@ -51,8 +51,22 @@ public class CommandLineTests
         var exception = await Should.ThrowAsync<CommandRuntimeException>(
             () => RunCostByTag(retriever, "-s", Guid.NewGuid().ToString()));
 
-        exception.Message.ShouldContain("tag");
+        exception.Message.ShouldContain("missing required option 'tag'");
         retriever.Invocations.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("costByTag", "--tag", "")]
+    [InlineData("costByTag", "--tag", "owner", "--tag", " ")]
+    [InlineData("allocationCoverage", "--tag", "")]
+    public async Task EmptyTag_FailsBeforeFetchingCosts(params string[] args)
+    {
+        var retriever = new Mock<ICostRetriever>(MockBehavior.Strict);
+
+        var exception = await Should.ThrowAsync<CommandRuntimeException>(
+            () => CommandRunner.Run(retriever.Object, [.. args, "-s", Guid.NewGuid().ToString()]));
+
+        exception.Message.ShouldContain("empty");
     }
 
     [Fact]
@@ -76,7 +90,7 @@ public class CommandLineTests
             () => CommandRunner.Run(retriever.Object,
                 ["allocationCoverage", "-s", Guid.NewGuid().ToString()]));
 
-        exception.Message.ShouldContain("tag");
+        exception.Message.ShouldContain("missing required option 'tag'");
         retriever.Invocations.ShouldBeEmpty();
     }
 
