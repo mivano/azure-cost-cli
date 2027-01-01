@@ -160,7 +160,7 @@ public sealed class JsonCostRetriever : ICostRetriever
             ToItems(file.ByServiceNames, c => c.ServiceName),
             ToItems(file.ByLocation, c => c.Location),
             ToItems(file.ByResourceGroup, c => c.ResourceGroup),
-            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList() };
+            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList(), AnchorDate = file.Totals?.AnchorDate };
 
         static List<CostNamedItem> ToItems(List<NamedCost> costs, Func<NamedCost, string?> getName) =>
             costs.Select(c => new CostNamedItem(getName(c) ?? string.Empty, c.Cost, c.CostUsd, c.Currency)).ToList();
@@ -225,7 +225,9 @@ public sealed class JsonCostRetriever : ICostRetriever
     // The shape of the JSON files. Parameters with a default value are missing in files of older versions.
     private record AccumulatedCostFile(List<CostItem> Cost, List<CostItem> ForecastedCosts, List<NamedCost> ByServiceNames,
         List<NamedCost> ByLocation, List<NamedCost> ByResourceGroup, List<NamedCost>? BySubscription = null,
-        SubscriptionName? Subscription = null, CostQuery? Query = null, List<BudgetItem>? Budgets = null);
+        SubscriptionName? Subscription = null, CostQuery? Query = null, List<BudgetItem>? Budgets = null,
+        FileTotals? Totals = null);
+    private record FileTotals(DateOnly? AnchorDate = null);
     private record NamedCost(double Cost, double CostUsd, string Currency, string? ServiceName = null, string? Location = null,
         string? ResourceGroup = null, string? Subscription = null);
     private record SubscriptionName(string SubscriptionId, string DisplayName);

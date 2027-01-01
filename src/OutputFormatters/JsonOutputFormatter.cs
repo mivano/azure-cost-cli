@@ -25,20 +25,21 @@ public class JsonOutputFormatter : BaseOutputFormatter
         WriteAccumulatedCost(settings, accumulatedCostDetails,
             accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost));
 
-    private static Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
+    private Task WriteAccumulatedCost(AccumulatedCostSettings settings, AccumulatedCostDetails accumulatedCostDetails, double total)
     {
+        var today = DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime);
+        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs,
+            CostTotals.PeriodAnchor(settings, accumulatedCostDetails, today), today, settings.UseUSD);
         var output = new
         {
             totals = new
             {
-                todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                totalCostInTimeframe = total
+                todaysCost = totals.Today,
+                yesterdayCost = totals.Yesterday,
+                lastSevenDaysCost = totals.LastSevenDays,
+                lastThirtyDaysCost = totals.LastThirtyDays,
+                totalCostInTimeframe = total,
+                anchorDate = totals.Anchor
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),
             forecastedCosts = accumulatedCostDetails.ForecastedCosts.OrderByDescending(a => a.Date)

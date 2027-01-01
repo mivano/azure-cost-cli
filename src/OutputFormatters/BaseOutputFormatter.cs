@@ -23,6 +23,9 @@ public sealed record ResourceTotals(int PositiveCount, double PositiveCost, doub
 
 public abstract class BaseOutputFormatter
 {
+    /// <summary>The clock for "today" in the totals. Tests replace it.</summary>
+    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
     public abstract Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails);
 
     public abstract Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
@@ -71,4 +74,7 @@ public record AccumulatedCostDetails(
 {
     /// <summary>The budgets of the scope, or null when they could not be retrieved. Only used by the cumulative chart.</summary>
     public IReadOnlyList<BudgetItem>? Budgets { get; init; }
+
+    /// <summary>The date from which the totals were counted in the file that is read with --input. Null otherwise.</summary>
+    public DateOnly? AnchorDate { get; init; }
 }
