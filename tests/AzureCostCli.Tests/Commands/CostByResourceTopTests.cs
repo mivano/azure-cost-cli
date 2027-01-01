@@ -41,6 +41,18 @@ public class CostByResourceTopTests
     private static string Line(string output, string text) => output.Split('\n').Select(l => l.TrimEnd('\r', ' ')).First(l => l.Contains(text));
 
     [Theory]
+    [InlineData("text")]
+    [InlineData("console")]
+    public async Task SortByLocation_UsesTheLocationsThatAreShown(string format)
+    {
+        // vm1 gets "eastus, westus", so it comes after vm2.
+        var output = await Run([Res("vm1", 1) with { ResourceLocation = "eastus" }, Res("vm2", 1) with { ResourceLocation = "eastus" },
+            Res("vm1", 1) with { ResourceLocation = "westus" }], "--sort", "location", "-o", format);
+
+        output.IndexOf("vm2", StringComparison.Ordinal).ShouldBeInRange(0, output.IndexOf("vm1", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData()]
     [InlineData("--top", "3")]
     [InlineData("--top", "5")]

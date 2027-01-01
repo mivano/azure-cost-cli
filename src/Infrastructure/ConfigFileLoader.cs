@@ -108,6 +108,7 @@ public static class ConfigFileLoader
 
     /// <summary>
     /// Applies config-file defaults into WhatIfSettings. Same precedence rules as ApplyToSettings.
+    /// The timeframe is left out: what-if does not use it, and only has to know which one is on the command line to refuse it.
     /// </summary>
     public static void ApplyToWhatIfSettings(WhatIfSettings settings, ConfigFileValues config)
     {
@@ -116,9 +117,6 @@ public static class ConfigFileLoader
 
         if (settings.Output == OutputFormat.Console && config.Output.HasValue)
             settings.Output = config.Output.Value;
-
-        if (settings.Timeframe == TimeframeType.BillingMonthToDate && config.Timeframe.HasValue)
-            settings.Timeframe = config.Timeframe.Value;
 
         if (!settings.UseUSD && config.UseUSD.HasValue)
             settings.UseUSD = config.UseUSD.Value;

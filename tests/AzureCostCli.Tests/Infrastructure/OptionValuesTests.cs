@@ -37,12 +37,47 @@ public class OptionValuesTests
     [InlineData("dailyCosts", "--dimension=ServiceName", "-o:json")]
     [InlineData("accumulatedCost", "--query", "")]
     [InlineData("accumulatedCost", "--query=a=")]
+    [InlineData("costByTag", "--tag==")]
+    [InlineData("costByTag", "--tag=:")]
+    [InlineData("costByTag", "--tag:=")]
+    [InlineData("costByTag", "--tag", "a,b", "--query", "[a,b]", "--filter=owner=a,b")]
+    [InlineData("dailyCosts", "-o", "json", "--chart=Calendar", "-t:1")]
     [InlineData("accumulatedCost", "--fail-if-over", "-5")]
     [InlineData("accumulatedCost", "--input", "-")]
     [InlineData("costByTag", "--tag", "owner", "--include-untagged", "--demo")]
     [InlineData("dailyCosts", "--dimension", "--help")]
     [InlineData("dailyCosts", "--", "--dimension")]
     public void OtherArguments_AreFine(params string[] args) => OptionValues.FindError(args).ShouldBeNull();
+
+    // The parser combines the numbers of the names, so Json,Markdown would become Text.
+    [Theory]
+    [InlineData("--output", "Json,Markdown", "accumulatedCost", "--output", "Json,Markdown")]
+    [InlineData("-o", "json,markdown", "accumulatedCost", "-o=json,markdown")]
+    [InlineData("--chart", "Breakdown,Treemap", "accumulatedCost", "--demo", "--chart:Breakdown,Treemap")]
+    [InlineData("--metric", "0, 1", "dailyCosts", "--metric", "0, 1")]
+    [InlineData("-t", "BillingMonthToDate,Custom", "what-if", "region", "-t", "BillingMonthToDate,Custom")]
+    public void ListForAnOptionWithOneValue_IsRefused(string option, string value, params string[] args) =>
+        OptionValues.FindError(args).ShouldBe($"'{value}' is not a valid value for {option}, as it takes one value. Use --help after the command to see its options.");
+
+    [Fact]
+    public async Task Program_RefusesAListOfFormats()
+    {
+        var result = await CommandRunner.RunProgram("accumulatedCost", "--demo", "--output", "Json,Markdown");
+
+        result.ExitCode.ShouldBeOneOf(-1, 255);
+        result.Error.ShouldContain("'Json,Markdown' is not a valid value for --output");
+        result.Output.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Program_AcceptsASeparatorAsTheValue()
+    {
+        var inline = await CommandRunner.RunProgram("costByTag", "--demo", "--quiet", "--tag==", "-o", "json");
+
+        inline.ExitCode.ShouldBe(0, inline.Error);
+        inline.Output.ShouldStartWith("{");
+        inline.Output.ShouldContain("\"=\": {");
+    }
 
     // --demo, so that Azure is never used. Without the check, these run and exit with 0, or show "__default_command".
     [Theory]

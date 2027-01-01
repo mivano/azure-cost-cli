@@ -29,6 +29,7 @@ public abstract class BaseOutputFormatter
 
     /// <summary>
     /// Returns each resource once, with the total of its meters. The rows are sorted per meter, so sort again by the totals.
+    /// The location can change too, as a resource with meters in two locations gets both.
     /// </summary>
     protected static IEnumerable<CostResourceItem> MergeMeters(CostByResourceSettings settings, IEnumerable<CostResourceItem> rows)
     {
@@ -38,6 +39,7 @@ public abstract class BaseOutputFormatter
         {
             "cost" => resources.OrderByDescending(Cost),
             "cost-asc" => resources.OrderBy(Cost),
+            "location" => resources.OrderBy(r => r.ResourceLocation),
             _ => resources
         };
     }

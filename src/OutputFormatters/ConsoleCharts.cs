@@ -145,7 +145,7 @@ internal static class ConsoleCharts
 
     // ---- accumulatedCost ----
 
-    public static void WriteCumulative(AccumulatedCostSettings settings, AccumulatedCostDetails details, string currency)
+    public static void WriteCumulative(AccumulatedCostSettings settings, AccumulatedCostDetails details, string currency, DateOnly today)
     {
         double Cost(CostItem item) => settings.UseUSD ? item.CostUsd : item.Cost;
 
@@ -168,16 +168,21 @@ internal static class ConsoleCharts
         // The last days of a whole month may have no costs.
         if (settings.Timeframe is TimeframeType.TheLastMonth or TimeframeType.TheLastBillingMonth)
             to = new DateOnly(to.Year, to.Month, DateTime.DaysInMonth(to.Year, to.Month));
+        // A file has the date on which it was made, except when the period had ended. For custom dates, that is not known.
+        var asOf = settings.Input == null ? today
+            : settings.Timeframe is TimeframeType.BillingMonthToDate or TimeframeType.MonthToDate ? details.AnchorDate
+            : null;
+        var sumLabel = forecast.Count > 0 ? "The forecast" : "The total";
         var budgets = GetComparableBudgets(settings, details, from, to, currency, out var note);
         foreach (var (budget, periodEnd) in budgets)
         {
             chart.Lines.Add(new AreaChartLine($"{budget.Name}: {Format(budget.Amount, currency)}", budget.Amount));
-            var total = $"{(forecast.Count > 0 ? "The forecast" : "The total")} of {Format(sum, currency)}";
+            var total = $"{sumLabel} of {Format(sum, currency)}";
             if (sum > budget.Amount)
                 notes.Add(new Markup($"[red]Over budget:[/] {total.EscapeMarkup()} is {Format(sum - budget.Amount, currency).EscapeMarkup()} over {budget.Name.EscapeMarkup()}."));
-            else if (to >= periodEnd)
+            else if (to >= periodEnd && (forecast.Count > 0 || asOf is null || asOf > periodEnd))
                 notes.Add(new Markup($"[green]Within budget:[/] {total.EscapeMarkup()} is {Format(budget.Amount - sum, currency).EscapeMarkup()} below {budget.Name.EscapeMarkup()}."));
-            else // The rest of the period can still bring the costs over the budget.
+            else // The rest of the period, or of its last day, can still bring the costs over the budget.
                 notes.Add(new Text($"Below budget so far: {total} up to {to.ToString("d MMM", CultureInfo.CurrentCulture)} is {Format(budget.Amount - sum, currency)} " +
                                    $"below {budget.Name}, which runs until {periodEnd.ToString("d MMM", CultureInfo.CurrentCulture)}."));
         }
@@ -191,7 +196,7 @@ internal static class ConsoleCharts
         // The axis starts at zero, so without a budget line there is nothing to draw when there are only credits.
         IRenderable content = chart.Lines.Count > 0 || chart.Points.Any(p => p.Value > 0)
             ? chart
-            : new Text($"The accumulated cost is never above zero, so there is nothing to draw. The total is {Format(sum, currency)}.");
+            : new Text($"The accumulated cost is never above zero, so there is nothing to draw. {sumLabel} is {Format(sum, currency)}.");
         WritePanel($"Accumulated cost in {currency}", [content, .. notes]);
     }
 

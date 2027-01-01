@@ -116,6 +116,27 @@ public class ConsoleMarkupTests
     }
 
     [Fact]
+    public async Task InitialStatus_IsPlainText()
+    {
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes, Interactive = InteractionSupport.Yes, Out = new AnsiConsoleOutput(output)
+        });
+        var status = "";
+
+        await new AzureCostCli.OutputFormatters.SpectreConsole.StatusExt(console) { AutoRefresh = false }.StartAsync<object?>("Costs of [Prod]", context =>
+        {
+            status = context.Status;
+            context.Refresh();
+            return Task.FromResult<object?>(null);
+        });
+
+        status.ShouldBe("Costs of [Prod]");
+        output.ToString().ShouldContain("Costs of [Prod]");
+    }
+
+    [Fact]
     public async Task Status_IsPlainText_AlsoAfterRestoringIt()
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(new StringWriter()) });
