@@ -37,17 +37,21 @@ public class CostAnalyzer
         // historical queries the lag window must expire relative to the clock instead of the last returned date.
         var lagReferenceDate = latestDatasetDate > currentDate.AddDays(-1) ? latestDatasetDate : currentDate.AddDays(-1);
         // Costs in different currencies cannot be added or compared. Rows without costs do not count.
-        var hasSeveralCurrencies = UsdCosts.HasSeveralCurrencies(
-            items.Where(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)).Select(i => i.Currency));
+        static bool IsMixed(IEnumerable<CostDailyItem> costs) => UsdCosts.HasSeveralCurrencies(
+            costs.Where(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)).Select(i => i.Currency));
+
+        // The messages name the currency when there are several. Only a name that has several itself needs a series for each.
+        var hasSeveralCurrencies = IsMixed(items);
         var groupedItems = items
-            .GroupBy(i => (i.Name, Currency: hasSeveralCurrencies ? i.Currency?.ToUpperInvariant() : null))
+            .GroupBy(i => i.Name)
+            .SelectMany(g => IsMixed(g) ? g.GroupBy(i => i.Currency?.ToUpperInvariant()).Cast<IEnumerable<CostDailyItem>>() : [g])
             .Select(g => g.OrderBy(i => i.Date).ToList())
             .ToList();
 
         var results = new Dictionary<(string, string?, AnomalyType), AnomalyDetectionResult>();
         foreach (var group in groupedItems)
         {
-            var (name, currency) = (group[0].Name, (group.Find(i => i.Cost != 0) ?? group[0]).Currency);
+            var (name, currency) = (group[0].Name, (group.Find(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)) ?? group[0]).Currency);
             var inCurrency = hasSeveralCurrencies && !string.IsNullOrWhiteSpace(currency) ? $" in {currency}" : "";
             // Aggregate multiple charge-type rows sharing the same date before analysis.
             var dailySeries = group

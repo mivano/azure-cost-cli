@@ -283,7 +283,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
                 : "N/A";
 
             var forecastText = budget.ForecastAmount.HasValue
-                ? $"{budget.ForecastAmount.Value:N2} {budget.ForecastCurrency} ({(budget.Amount > 0 ? budget.ForecastAmount.Value / budget.Amount * 100 : 0):N1}%)"
+                ? $"{budget.ForecastAmount.Value:N2} {budget.ForecastCurrency}{(BudgetStatusHelper.GetForecastPercentage(budget) is { } forecastPct ? $" ({forecastPct:N1}%)" : "")}"
                 : "N/A";
 
             var remaining = budget.CurrentSpendAmount.HasValue ? budget.Amount - budget.CurrentSpendAmount.Value : budget.Amount;

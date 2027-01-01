@@ -43,10 +43,11 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
                     settings.GetToDate());
             });
 
-        if (settings.UseUSD)
-            UsdCosts.ThrowIfMissing(resources);
-
+        // Only check the costs that are in the output.
         var shown = resources.Where(r => settings.IncludeUntagged || settings.Tags.Any(tag => GetTagValue(r, tag) != null)).ToList();
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(shown);
+
         if (CommandHelpers.ShowsTotals(settings))
             shown = settings.UseUSD ? shown.InUsd() : shown.InCurrency(CommandHelpers.GetCurrencyOfTotal(shown, useUsd: false));
 

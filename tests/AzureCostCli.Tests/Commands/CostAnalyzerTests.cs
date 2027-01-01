@@ -68,6 +68,18 @@ public class CostAnalyzerTests
     }
 
     [Fact]
+    public void OtherNames_DoNotChangeTheSeries()
+    {
+        List<CostDailyItem> items = [Item(Today.AddDays(-5), 0) with { Currency = "EUR" }, Item(Today.AddDays(-4), 10)];
+
+        var alone = CreateAnalyzer().AnalyzeCost(items);
+        var together = CreateAnalyzer().AnalyzeCost([.. items, Item(Today, 1, "other") with { Currency = "EUR" }]);
+
+        alone.ShouldContain(a => a.AnomalyType == AnomalyType.NewCost);
+        together.Select(a => (a.Name, a.AnomalyType, a.Currency, a.CostDifference)).ShouldBe(alone.Select(a => (a.Name, a.AnomalyType, a.Currency, a.CostDifference)));
+    }
+
+    [Fact]
     public void RowWithoutCosts_InAnotherCurrency_BelongsToTheSameSeries()
     {
         var result = CreateAnalyzer().AnalyzeCost(

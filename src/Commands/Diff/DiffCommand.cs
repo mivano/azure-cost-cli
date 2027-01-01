@@ -175,16 +175,24 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 });
         }
 
+        // Costs that are not in the output must not give an error. Only the table, text, Markdown and JSON output have the
+        // total of the costs per day, and only the JSON output compares the forecasts. No output has the subscriptions.
+        var isJson = settings.Output is OutputFormat.Json or OutputFormat.Jsonc;
+        var hasTotal = settings.Output != OutputFormat.Csv && (settings.Output != OutputFormat.Console || settings.Chart == DiffChart.Table);
+        AccumulatedCostDetails GetUsedCosts(AccumulatedCostDetails details) => details with
+        {
+            Costs = hasTotal ? details.Costs : [], ForecastedCosts = isJson ? details.ForecastedCosts : [], BySubscriptionCosts = null
+        };
+
+        var (usedSource, usedTarget) = (GetUsedCosts(accumulatedCostSource), GetUsedCosts(accumulatedCostTarget));
         if (settings.UseUSD)
         {
-            UsdCosts.ThrowIfMissing(accumulatedCostSource, withBreakdowns: true);
-            UsdCosts.ThrowIfMissing(accumulatedCostTarget, withBreakdowns: true);
+            UsdCosts.ThrowIfMissing(usedSource);
+            UsdCosts.ThrowIfMissing(usedTarget);
         }
 
-        // Only the JSON output compares the forecasts. It has the differences in both currencies. That is not possible
-        // with several billing currencies.
-        var isJson = settings.Output is OutputFormat.Json or OutputFormat.Jsonc;
-        var rows = accumulatedCostSource.AllRows(withForecast: isJson).Concat(accumulatedCostTarget.AllRows(withForecast: isJson)).ToList();
+        // The JSON output has the differences in both currencies. That is not possible with several billing currencies.
+        var rows = usedSource.AllRows().Concat(usedTarget.AllRows()).ToList();
         var isMixedJson = isJson && settings.UseUSD && CommandHelpers.HasSeveralCurrencies(rows);
         if (isMixedJson || CommandHelpers.ShowsOnlyUsd(settings))
         {

@@ -44,8 +44,8 @@ public static class OneCurrency
     };
 
     /// <summary>Returns all rows together, to check their currencies.</summary>
-    public static IEnumerable<CostItem> AllRows(this AccumulatedCostDetails details, bool withForecast) =>
-        details.Costs.Concat(withForecast ? details.ForecastedCosts : [])
+    public static IEnumerable<CostItem> AllRows(this AccumulatedCostDetails details) =>
+        details.Costs.Concat(details.ForecastedCosts)
             .Concat(details.ByServiceNameCosts.Concat(details.ByLocationCosts).Concat(details.ByResourceGroupCosts)
                 .Concat(details.BySubscriptionCosts ?? [])
                 .Select(c => new CostItem(default, c.Cost, c.CostUsd, c.Currency)));

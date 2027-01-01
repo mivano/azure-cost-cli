@@ -21,7 +21,7 @@ internal static class ConsoleCharts
 
     public static void WriteDiff(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target)
     {
-        var currency = settings.UseUSD ? "USD" : source.Costs.Concat(target.Costs).FirstOrDefault()?.Currency ?? "USD";
+        var currency = BaseOutputFormatter.GetCurrency(settings, source, target);
 
         AnsiConsole.Write(new Rows(
             new Markup("[bold]Azure Cost Diff[/]").Centered(),
@@ -283,15 +283,18 @@ internal static class ConsoleCharts
                 _ => (ChartColors.Aqua, "green")
             };
 
-            var gauge = new Gauge { Value = spend, ProjectedValue = budget.ForecastAmount, Maximum = budget.Amount, Color = color };
-            if (Math.Max(spend, budget.ForecastAmount ?? 0) > budget.Amount)
+            var forecastShare = BudgetStatusHelper.GetForecastPercentage(budget) / 100;
+            var projected = forecastShare == null ? null : budget.ForecastAmount;
+            var gauge = new Gauge { Value = spend, ProjectedValue = projected, Maximum = budget.Amount, Color = color };
+            if (Math.Max(spend, projected ?? 0) > budget.Amount)
                 gauge.Markers.Add(new GaugeMarker("Budget", budget.Amount));
 
             var lines = new List<IRenderable> { gauge };
             var text = $"[bold {colorName}]{status}[/]  Spent [bold]{Format(spend, currency).EscapeMarkup()}[/] of " +
                        $"{Format(budget.Amount, currency).EscapeMarkup()} ({(spend / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
             if (budget.ForecastAmount is { } forecast)
-                text += $", forecast {Format(forecast, budget.ForecastCurrency ?? currency).EscapeMarkup()} ({(forecast / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
+                text += $", forecast {Format(forecast, budget.ForecastCurrency ?? currency).EscapeMarkup()}" +
+                        (forecastShare is { } share ? $" ({share.ToString("P1", CultureInfo.CurrentCulture)})" : "");
 
             if (date is { } today && ChartData.GetBudgetPeriod(budget, today) is var (from, to))
             {

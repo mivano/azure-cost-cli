@@ -394,7 +394,7 @@ azure-cost regions
 azure-cost what-if region
 ```
 
-For each virtual machine it lists the current costs, and per region the retail price, the costs for the same use, and the difference.
+For each virtual machine it lists the current costs, and per region the retail price, the costs for the same use, and the difference. A virtual machine that had several sizes in the period is listed once for each size. The CSV output then has the extra columns `Meter` and `Currency`, as it also does when there are several currencies.
 
 `what-if devtest` compares them with the prices of a Dev/Test subscription:
 
@@ -633,8 +633,9 @@ Error: The costs are in different currencies (EUR, USD) and cannot be added. Use
 | `diff`, `threshold`, `allocationCoverage` and `--fail-if-over` | Error |
 | `detectAnomalies` | Looks at each currency separately, and names it |
 | `what-if devtest` | A total per currency |
+| `budgets` | No percentage for a forecast in another currency than the spending |
 
-With `--useUSD`, all commands that show costs work, as Azure also returns the amounts in dollars. Rows without costs do not count as another currency.
+With `--useUSD`, all commands that show costs work, as Azure also returns the amounts in dollars. Rows without costs, and costs that the output does not show, do not count as another currency.
 
 ## Incomplete days
 

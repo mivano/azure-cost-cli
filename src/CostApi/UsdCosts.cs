@@ -52,12 +52,10 @@ public static class UsdCosts
     public static void ThrowIfMissing(IEnumerable<CostDailyItem> costs) => ThrowIfMissing(costs.Select(c => (c.Currency, c.Cost, c.CostUsd)));
     public static void ThrowIfMissing(IEnumerable<CostResourceItem> costs) => ThrowIfMissing(costs.Select(c => (c.Currency, c.Cost, c.CostUSD)));
 
-    public static void ThrowIfMissing(AccumulatedCostDetails details, bool withBreakdowns)
+    /// <summary>Checks the costs and the breakdowns. The forecast has <see cref="AccumulatedCostDetails.ForecastLacksUsd"/>.</summary>
+    public static void ThrowIfMissing(AccumulatedCostDetails details)
     {
         ThrowIfMissing(details.Costs);
-        if (!withBreakdowns)
-            return;
-
         ThrowIfMissing(details.ByServiceNameCosts);
         ThrowIfMissing(details.ByLocationCosts);
         ThrowIfMissing(details.ByResourceGroupCosts);
@@ -96,7 +94,8 @@ public static class UsdCosts
                 return rows.Sum(r => Math.Abs(r.Cost)) >= visible;
 
             var billed = known.Sum(r => Math.Abs(r.Cost));
-            var dollarsPerUnit = billed == 0 ? 0 : known.Sum(r => Math.Abs(r.CostUsd)) / billed;
+            // Without a rate, assume that one unit is one dollar
+            var dollarsPerUnit = billed == 0 ? 1 : known.Sum(r => Math.Abs(r.CostUsd)) / billed;
             return rows.Where(r => r.CostUsd == 0 && r.Cost > 0).Sum(r => r.Cost) * dollarsPerUnit >= visible;
         }
     }

@@ -45,8 +45,8 @@ public abstract class BaseOutputFormatter
     }
 
     /// <summary>The currency of a diff. One of the periods can be without costs.</summary>
-    protected static string GetCurrency(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target) =>
-        settings.UseUSD ? "USD" : source.AllRows(withForecast: false).Concat(target.AllRows(withForecast: false))
+    internal static string GetCurrency(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target) =>
+        settings.UseUSD ? "USD" : source.AllRows().Concat(target.AllRows())
             .Select(c => c.Currency).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "USD";
 
     /// <summary>Sorts by the highest savings. Amounts in different currencies cannot be compared, so these come one after the other.</summary>

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AzureCostCli.Commands;
+using AzureCostCli.Commands.AccumulatedCost;
 using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
 using AzureCostCli.OutputFormatters;
@@ -74,6 +75,75 @@ public class MixedCurrencyOutputTests
             (await Should.ThrowAsync<InvalidOperationException>(run)).Message.ShouldContain("(EUR, USD)");
         else
             (await run()).ExitCode.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("breakdown", "2024-01-02", true)]
+    [InlineData("breakdown", "2024-01-01", false)] // starts after the last day with costs
+    [InlineData("cumulative", "2024-01-02", true)]
+    [InlineData("cumulative", "2024-01-01", false)]
+    [InlineData("treemap", "2024-01-02", false)] // has no forecast
+    public async Task Charts_OnlyCheckTheForecastThatTheyUse(string chart, string date, bool refused)
+    {
+        var json = Accumulated([Cost(100, 110, "EUR")], forecast: [Cost(100, 100, "USD", date)]);
+        var run = () => Run(json, "accumulatedCost", "--chart", chart);
+
+        if (refused)
+            (await Should.ThrowAsync<InvalidOperationException>(run)).Message.ShouldContain("(EUR, USD)");
+        else
+            (await run()).Output.ShouldContain("100.00 EUR");
+    }
+
+    [Fact]
+    public async Task WithoutCosts_OnlyMarkdownUsesTheForecast()
+    {
+        var json = Accumulated([], forecast: [Cost(100, 110, "EUR"), Cost(100, 100, "USD", "2024-01-02")]);
+
+        (await Run(json, "accumulatedCost", "-o", "console")).Output.ShouldContain("No data found");
+        await Should.ThrowAsync<InvalidOperationException>(() => Run(json, "accumulatedCost", "-o", "markdown"));
+    }
+
+    [Fact]
+    public async Task CumulativeChart_IgnoresTheServices()
+    {
+        var json = Accumulated([Cost(100, 110, "EUR")], service: "USD");
+        var withoutDollars = Accumulated([Cost(100, 110, "EUR")]).Replace("\"Cost\":100,\"CostUsd\":110,\"Currency\":\"EUR\"}],\"ByLocation", "\"Cost\":100,\"CostUsd\":0,\"Currency\":\"EUR\"}],\"ByLocation");
+
+        (await Run(json, "accumulatedCost", "--chart", "cumulative")).Output.ShouldContain("100.00 EUR");
+        (await Run(withoutDollars, "accumulatedCost", "--chart", "cumulative", "--useUSD")).Output.ShouldContain("110.00 USD");
+        await ShouldMissDollars(() => Run(withoutDollars, "accumulatedCost", "--chart", "treemap", "--useUSD"));
+    }
+
+    [Theory]
+    [InlineData(OutputFormat.Json, false, true, true)]
+    [InlineData(OutputFormat.Json, true, true, true)]
+    [InlineData(OutputFormat.Console, false, true, true)]
+    [InlineData(OutputFormat.Console, true, false, true)]
+    [InlineData(OutputFormat.Text, true, false, true)]
+    [InlineData(OutputFormat.Markdown, true, false, false)]
+    [InlineData(OutputFormat.Csv, false, false, false)]
+    public void GetUsedCosts_HasTheBreakdownsOfTheOutput(OutputFormat output, bool billingAccount, bool groups, bool subscriptions)
+    {
+        CostNamedItem[] items = [new("a", 1, 1, "EUR")];
+        var details = new AccumulatedCostDetails(null, null, [], [], items, items, items, items);
+        var settings = new AccumulatedCostSettings { Output = output, Subscription = billingAccount ? null : Guid.NewGuid(), BillingAccountId = billingAccount ? "1" : null };
+
+        var used = AccumulatedCostCommand.GetUsedCosts(details, settings);
+
+        used.ByServiceNameCosts.Any().ShouldBe(output != OutputFormat.Csv);
+        used.ByLocationCosts.Any().ShouldBe(output != OutputFormat.Csv);
+        used.ByResourceGroupCosts.Any().ShouldBe(groups);
+        used.BySubscriptionCosts!.Any().ShouldBe(subscriptions);
+    }
+
+    [Fact]
+    public async Task CostByTag_IgnoresMissingDollars_OfCostsThatAreNotShown()
+    {
+        var json = Rows(Resource("vm-a", 100, 110, "EUR"), Resource("vm-b", 50, 0, "EUR", tags: []));
+        string[] args = ["costByTag", "--tag", "owner", "-o", "text", "--useUSD"];
+
+        (await Run(json, [.. args, "--include-untagged", "false"])).Output.ShouldContain("110.00 USD");
+        await ShouldMissDollars(() => Run(json, args));
     }
 
     [Fact]
@@ -229,6 +299,33 @@ public class MixedCurrencyOutputTests
         (await Should.ThrowAsync<InvalidOperationException>(() => Diff(json, json, "-o", "text"))).Message.ShouldContain("(EUR, USD)");
     }
 
+    [Theory]
+    [InlineData(false, "-o", "csv")]
+    [InlineData(false, "--chart", "waterfall")]
+    [InlineData(false, "--chart", "treemap")]
+    [InlineData(true, "-o", "console")]
+    [InlineData(true, "-o", "json")]
+    public async Task Diff_OnlyChecksTheCostsPerDay_WhenTheOutputHasThem(bool refused, params string[] options)
+    {
+        var json = Accumulated([Cost(100, 100, "USD")]); // the services are in EUR
+        var run = () => Diff(json, json, options);
+
+        if (refused)
+            await Should.ThrowAsync<InvalidOperationException>(run);
+        else
+            (await run()).Output.ShouldContain("EUR");
+    }
+
+    [Fact]
+    public async Task Diff_IgnoresTheSubscriptions_AsNoOutputHasThem()
+    {
+        var json = Accumulated([Cost(100, 110, "EUR")]).Replace("\"ByResourceGroup\":[]",
+            "\"ByResourceGroup\":[],\"BySubscription\":[{\"Subscription\":\"s\",\"Cost\":50,\"CostUsd\":0,\"Currency\":\"USD\"}]");
+
+        (await Diff(json, json, "-o", "text")).Output.ShouldContain("100.00 EUR");
+        (await Diff(json, json, "-o", "text", "--useUSD")).Output.ShouldContain("110.00 USD");
+    }
+
     [Fact]
     public async Task Diff_OfTheSameForecasts_HasNoChanges()
     {
@@ -280,7 +377,8 @@ public class MixedCurrencyOutputTests
     [InlineData(false, "JPY 15000 100", "JPY 1 0")] // less than a cent
     [InlineData(false, "EUR 0.004 0")]
     [InlineData(false, "EUR 0 0")]
-    [InlineData(false, "EUR 0 5", "EUR 1 0")] // no exchange rate
+    [InlineData(true, "EUR 0 5", "EUR 1000 0")] // no exchange rate
+    [InlineData(false, "EUR 0 5", "EUR 0.004 0")]
     public void MissingDollars_AreFound_WhenTheyWouldBeVisible(bool missing, params string[] rows)
     {
         var costs = rows.Select(r => r.Split(' ')).Select(r => new CostItem(default,
@@ -321,8 +419,8 @@ public class MixedCurrencyOutputTests
         }
 
         Should.Throw<InvalidOperationException>(() =>
-            UsdCosts.ThrowIfMissing(Details(breakdown, new("a", 100, 0, "EUR")), withBreakdowns: true));
-        CommandHelpers.HasSeveralCurrencies(Details(breakdown, new("a", 50, 50, "USD")).AllRows(withForecast: false)).ShouldBeTrue();
+            UsdCosts.ThrowIfMissing(Details(breakdown, new("a", 100, 0, "EUR"))));
+        CommandHelpers.HasSeveralCurrencies(Details(breakdown, new("a", 50, 50, "USD")).AllRows()).ShouldBeTrue();
     }
 
     [Fact]
@@ -409,23 +507,50 @@ public class MixedCurrencyOutputTests
         resources[0]!["UsageDetails"]!["id"]!.ToString().ShouldBe("/vm-a");
     }
 
-    private static async Task<string> WhatIf(OutputFormat output, bool region = false)
+    [Fact]
+    public async Task Regions_HaveEachMeterOnItsOwn_WithTheSummedCosts()
     {
-        static UsageDetails Usage(double cost, string currency) => new()
+        // 1 + 2 EUR for the same meter with the ID in another case, and another size.
+        UsageDetails[] usage = [Usage(1, "EUR"), Usage(2, "EUR", id: "/VM-A"), Usage(5, "EUR", meter: "m2")];
+
+        var output = await WhatIf(OutputFormat.Console, region: true, usage);
+
+        output.ShouldContain("Current cost: 3.00 EUR");
+        output.ShouldContain("Current cost: 5.00 EUR");
+        (await WhatIf(OutputFormat.Json, region: true, usage)).ShouldContain("\"RetailPrice\": 30"); // the price of the other meter
+    }
+
+    [Fact]
+    public async Task RegionsCsv_OnlyDescribesTheRows_WhenThatIsNeeded()
+    {
+        static string[] Lines(string csv) => csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray();
+
+        Lines(await WhatIf(OutputFormat.Csv, region: true, Usage(1, "EUR"), Usage(2, "EUR")))[0].ShouldEndWith(",westeurope");
+        var currencies = Lines(await WhatIf(OutputFormat.Csv, region: true, Usage(1, "EUR", id: "/vm-b"), Usage(2, "USD")));
+        currencies[0].ShouldEndWith(",westeurope,Meter,Currency");
+        currencies[1].ShouldEndWith(",D2s,EUR");
+        currencies[2].ShouldEndWith(",D2s,USD");
+        Lines(await WhatIf(OutputFormat.Csv, region: true, Usage(1, "EUR"), Usage(2, "EUR", meter: "m2", id: "/VM-A")))[2].ShouldEndWith(",D2s-m2,EUR");
+    }
+
+    private static UsageDetails Usage(double cost, string currency, string id = "/vm-a", string meter = "m") => new()
+    {
+        name = "usage", properties = new UsageProperties
         {
-            name = "usage", properties = new UsageProperties
-            {
-                consumedService = "Microsoft.Compute", resourceId = currency == "EUR" && cost > 100 ? "/VM-A" : "/vm-a", resourceName = "vm-a", resourceGroup = "rg", meterId = "m",
-                resourceLocation = "westeurope", product = "VM", cost = cost, quantity = 1, billingCurrency = currency,
-                meterDetails = new MeterDetails { meterCategory = "Virtual Machines", meterName = "D2s", unitOfMeasure = "1 Hour" }
-            }
-        };
+            consumedService = "Microsoft.Compute", resourceId = id, resourceName = "vm-a", resourceGroup = "rg", meterId = meter,
+            resourceLocation = "westeurope", product = "VM", cost = cost, quantity = 1, effectivePrice = cost, billingCurrency = currency,
+            meterDetails = new MeterDetails { meterCategory = "Virtual Machines", meterName = meter == "m" ? "D2s" : $"D2s-{meter}", unitOfMeasure = "1 Hour" }
+        }
+    };
+
+    private static async Task<string> WhatIf(OutputFormat output, bool region = false, params UsageDetails[] usage)
+    {
         var costs = new Mock<ICostRetriever>();
         costs.Setup(c => c.RetrieveUsageDetails(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
-            .ReturnsAsync([Usage(100, "EUR"), Usage(50, "USD"), Usage(200, "EUR")]);
+            .ReturnsAsync(usage.Length > 0 ? usage : [Usage(100, "EUR"), Usage(50, "USD"), Usage(200, "EUR", id: "/VM-A")]);
         var prices = new Mock<IPriceRetriever>();
-        prices.Setup(p => p.GetAzurePricesAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync((string currency, string _) =>
-            [new PriceRecord { MeterId = "m", ProductName = "VM", ArmRegionName = "westeurope", Location = "westeurope", RetailPrice = currency == "USD" ? 20 : 10, CurrencyCode = currency, UnitOfMeasure = "1 Hour" }]);
+        prices.Setup(p => p.GetAzurePricesAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync((string currency, string filter) =>
+            [new PriceRecord { MeterId = filter.Contains("D2s-m2") ? "m2" : "m", ProductName = "VM", ArmRegionName = "westeurope", Location = "westeurope", RetailPrice = filter.Contains("D2s-m2") ? 30 : currency == "USD" ? 20 : 10, CurrencyCode = currency, UnitOfMeasure = "1 Hour" }]);
         var settings = new WhatIfSettings { Subscription = Guid.NewGuid(), Output = output, Quiet = true };
 
         var originalOut = Console.Out;

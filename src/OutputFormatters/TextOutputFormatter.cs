@@ -159,8 +159,8 @@ public class TextOutputFormatter : BaseOutputFormatter
 
             if (budget.ForecastAmount.HasValue)
             {
-                var forecastPct = budget.Amount > 0 ? budget.ForecastAmount.Value / budget.Amount * 100 : 0;
-                Console.WriteLine($"  Forecast: {budget.ForecastAmount.Value:N2} {budget.ForecastCurrency} ({forecastPct:N1}% of budget)");
+                var percentage = BudgetStatusHelper.GetForecastPercentage(budget) is { } forecastPct ? $" ({forecastPct:N1}% of budget)" : "";
+                Console.WriteLine($"  Forecast: {budget.ForecastAmount.Value:N2} {budget.ForecastCurrency}{percentage}");
             }
             else
             {

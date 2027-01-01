@@ -428,9 +428,10 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             string forecastText;
             if (budget.ForecastAmount.HasValue)
             {
-                var forecastPct = budget.Amount > 0 ? budget.ForecastAmount.Value / budget.Amount * 100 : 0;
-                var forecastColor = forecastPct >= 100 ? "red" : forecastPct >= 80 ? "yellow" : "green";
-                forecastText = $"[{forecastColor}]{budget.ForecastAmount.Value:N2} {budget.ForecastCurrency} ({forecastPct:N1}%)[/]";
+                var forecastPct = BudgetStatusHelper.GetForecastPercentage(budget);
+                var forecastColor = forecastPct >= 100 ? "red" : forecastPct >= 80 ? "yellow" : forecastPct == null ? "default" : "green";
+                var percentage = forecastPct == null ? "" : $" ({forecastPct:N1}%)";
+                forecastText = $"[{forecastColor}]{budget.ForecastAmount.Value:N2} {budget.ForecastCurrency}{percentage}[/]";
             }
             else
             {
@@ -811,7 +812,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             n.AddNode(
                 $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure.EscapeMarkup()})");
             n.AddNode(
-                $"[dim]Current cost[/]: [bold]{Money.FormatMoney(resource.properties.quantity * resource.properties.effectivePrice, resource.properties.billingCurrency)}[/]");
+                $"[dim]Current cost[/]: [bold]{Money.FormatMoney(resource.properties.cost, resource.properties.billingCurrency)}[/]");
 
             var resourceTable = new Table();
             resourceTable.Border(TableBorder.Rounded);
