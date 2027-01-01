@@ -23,6 +23,8 @@ public class AzureCostApiRetriever : ICostRetriever
 
     public string CostApiAddress { get; set; }
     public TimeSpan HttpTimeout { get; set; } = TimeSpan.FromSeconds(100); // same as the .net core default
+    public Exception? ForecastError { get; private set; }
+    public bool ForecastLacksUsd { get; private set; }
 
     public enum DimensionNames
     {
@@ -154,6 +156,7 @@ public class AzureCostApiRetriever : ICostRetriever
         {
             var content = await ExecuteQueryPage(includeDebugOutput, payload, nextUri);
 
+            combinedResponse.properties.columns ??= content.properties.columns;
             combinedResponse.Combine(content);
 
             nextUri = string.IsNullOrEmpty(content.properties.nextLink) ? null : new Uri(content.properties.nextLink);
@@ -170,6 +173,10 @@ public class AzureCostApiRetriever : ICostRetriever
         where T : class
     {
         var response = await ExecuteCallToCostApi(includeDebugOutput, payload, uri);
+
+        // A successful status, but without a body to read.
+        if (response.StatusCode == HttpStatusCode.NoContent)
+            throw new AzureApiException(response.StatusCode);
 
         var content = await response.Content.ReadFromJsonAsync<T>();
         return content;
@@ -565,12 +572,14 @@ public class AzureCostApiRetriever : ICostRetriever
             if (string.IsNullOrEmpty(content.properties.nextLink))
                 breakdown = AggregateBreakdown(content.properties.rows);
         }
-        catch (Exception ex) when (ex is TimeoutRejectedException or HttpRequestException
+        catch (Exception ex) when (ex is not (OperationCanceledException or HttpRequestException
                                    {
-                                       StatusCode: HttpStatusCode.BadRequest or >= HttpStatusCode.InternalServerError
-                                   })
+                                       // No connection, no access or too many requests: more queries do not help.
+                                       StatusCode: null or (> HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError)
+                                   }))
         {
-            // The query can be too heavy. If something else is wrong, the separate queries report it.
+            // The query can be too heavy, or the response is empty or has another shape than expected.
+            // If something else is wrong, the separate queries report it.
             if (includeDebugOutput)
                 AnsiConsole.WriteLine($"The combined query failed: {ex.Message}");
         }
@@ -853,7 +862,7 @@ public class AzureCostApiRetriever : ICostRetriever
         var uri = DeterminePath(scope, "/providers/Microsoft.CostManagement/forecast?api-version=2021-10-01&$top=5000");
 
         var resolved = ResolveTimeframe(timeFrame, from, to, DateOnly.FromDateTime(DateTime.UtcNow));
-        var payload = new
+        object CreatePayload(bool includeUsd) => new
         {
             type = metric.ToString(),
             timeframe = resolved.TimeFrame.ToString(),
@@ -867,14 +876,9 @@ public class AzureCostApiRetriever : ICostRetriever
             dataSet = new
             {
                 granularity = "Daily",
-                aggregation = new
-                {
-                    totalCost = new
-                    {
-                        name = "Cost",
-                        function = "Sum"
-                    }
-                },
+                aggregation = includeUsd
+                    ? new { totalCost = Sum("Cost"), totalCostUSD = Sum("CostUSD") }
+                    : (object)new { totalCost = Sum("Cost") },
                 filter = GenerateFilters(filter),
                 sorting = new[]
                 {
@@ -887,27 +891,34 @@ public class AzureCostApiRetriever : ICostRetriever
             }
         };
 
+        static object Sum(string column) => new { name = column, function = "Sum" };
+
         var items = new List<CostItem>();
+        ForecastError = null;
+        ForecastLacksUsd = false;
 
         try
         {
             // Allow this one to fail, as it is not supported for all subscriptions
-            var content = await ExecutePagedCallToCostApi(includeDebugOutput, payload, uri);
-
-
-            foreach (var row in content.properties.rows)
+            QueryResponse content;
+            try
             {
-                var date = DateOnly.ParseExact(row[1].ToString(), "yyyyMMdd", CultureInfo.InvariantCulture);
-                var value = double.Parse(row[0].ToString(), CultureInfo.InvariantCulture);
-
-                var currency = row[3].ToString();
-
-                var costItem = new CostItem(date, value, value, currency);
-                items.Add(costItem);
+                content = await ExecutePagedCallToCostApi(includeDebugOutput, CreatePayload(includeUsd: true), uri);
             }
+            catch (AzureApiException e) when (e.StatusCode == HttpStatusCode.BadRequest && !IsNoForecast(e))
+            {
+                // In case Azure has no dollars for this scope: a forecast in the billing currency is still useful
+                content = await ExecutePagedCallToCostApi(includeDebugOutput, CreatePayload(includeUsd: false), uri);
+            }
+
+            items.AddRange(ParseForecast(content.properties, out var lacksUsd));
+            ForecastLacksUsd = lacksUsd;
         }
         catch (Exception ex)
         {
+            if (!IsNoForecast(ex))
+                ForecastError = ex;
+
             // The costs are still useful without a forecast, but do tell when it is missing for a temporary reason
             if (ex is TimeoutRejectedException or HttpRequestException
                 {
@@ -925,6 +936,46 @@ public class AzureCostApiRetriever : ICostRetriever
             }
         }
 
+        return items;
+    }
+
+    /// <summary>Whether this is how Azure says that it has no forecast: status 204, or this code for a period in the past.</summary>
+    private static bool IsNoForecast(Exception exception) =>
+        exception is AzureApiException { StatusCode: HttpStatusCode.NoContent } or AzureApiException { Code: "CantForecastOnThePast" };
+
+    /// <summary>
+    /// Finds the columns by name, as their order is not documented. The costs can be in a column Cost or PreTaxCost.
+    /// </summary>
+    /// <param name="lacksUsd">Whether the amounts in dollars are missing. Then these are 0, never the billing amount.</param>
+    private static List<CostItem> ParseForecast(Properties properties, out bool lacksUsd)
+    {
+        int Find(string name) => Array.FindIndex(properties.columns ?? [],
+            c => c.name?.EndsWith(name, StringComparison.OrdinalIgnoreCase) == true);
+
+        static int OrDefault(int index, int defaultIndex) => index >= 0 ? index : defaultIndex;
+
+        var costColumn = OrDefault(Find("Cost"), 0);
+        var dateColumn = OrDefault(Find("UsageDate"), 1);
+        var currencyColumn = OrDefault(Find("Currency"), 3);
+        var usdColumn = Find("CostUSD");
+
+        var items = new List<CostItem>();
+        lacksUsd = false;
+        foreach (var row in properties.rows)
+        {
+            var date = DateOnly.ParseExact(row[dateColumn].ToString(), "yyyyMMdd", CultureInfo.InvariantCulture);
+            var cost = double.Parse(row[costColumn].ToString(), CultureInfo.InvariantCulture);
+            var currency = row[currencyColumn].ToString();
+
+            double? costUsd = UsdCosts.IsUsd(currency) ? cost
+                : usdColumn >= 0 && row[usdColumn].ValueKind == JsonValueKind.Number ? row[usdColumn].GetDouble()
+                : null;
+
+            lacksUsd |= costUsd == null;
+            items.Add(new CostItem(date, cost, costUsd ?? 0, currency));
+        }
+
+        lacksUsd |= UsdCosts.TryFindMissing(items.Select(i => (i.Currency, i.Cost, i.CostUsd)), out _);
         return items;
     }
 
@@ -1176,10 +1227,9 @@ public class AzureCostApiRetriever : ICostRetriever
                 forecastCurrency = forecastSpend.GetProperty("unit").GetString();
             }
 
-            List<Notification> notifications = null;
+            List<Notification> notifications = [];
             if (properties.TryGetProperty("notifications", out var notificationsElement))
             {
-                notifications = new List<Notification>();
                 foreach (var notificationProperty in notificationsElement.EnumerateObject())
                 {
                     var enabled = notificationProperty.Value.GetProperty("enabled").GetBoolean();
@@ -1191,7 +1241,7 @@ public class AzureCostApiRetriever : ICostRetriever
                     var contactRoles = notificationProperty.Value.GetProperty("contactRoles").EnumerateArray()
                         .Select(x => x.GetString()).ToList();
 
-                    List<string> contactGroups = null;
+                    List<string> contactGroups = [];
                     if (notificationProperty.Value.TryGetProperty("contactGroups", out var contactGroupsElement))
                     {
                         contactGroups = contactGroupsElement.EnumerateArray().Select(x => x.GetString()).ToList();

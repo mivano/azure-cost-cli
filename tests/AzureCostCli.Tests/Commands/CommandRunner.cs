@@ -1,12 +1,14 @@
 using System.Globalization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
 using AzureCostCli.Commands.DailyCost;
 using AzureCostCli.Commands.DetectAnomaly;
 using AzureCostCli.Commands.Diff;
+using AzureCostCli.Commands.Regions;
 using AzureCostCli.Commands.Threshold;
 using AzureCostCli.Commands.WhatIf;
 using AzureCostCli.CostApi;
@@ -26,7 +28,10 @@ internal static class CommandRunner
     {
         var services = new ServiceCollection();
         services.AddSingleton(retriever);
-        services.AddSingleton(new Mock<IPriceRetriever>(MockBehavior.Strict).Object);
+        var prices = new Mock<IPriceRetriever>(MockBehavior.Strict);
+        prices.SetupProperty(p => p.PriceApiAddress);
+        services.AddSingleton(prices.Object);
+        services.AddSingleton(new Mock<IRegionsRetriever>().Object);
         var app = new CommandApp<AccumulatedCostCommand>(new TypeRegistrar(services));
         app.Configure(config =>
         {
@@ -36,9 +41,11 @@ internal static class CommandRunner
             config.AddCommand<DailyCostCommand>("dailyCosts");
             config.AddCommand<CostByResourceCommand>("costByResource");
             config.AddCommand<CostByTagCommand>("costByTag");
+            config.AddCommand<AllocationCoverageCommand>("allocationCoverage");
             config.AddCommand<DetectAnomalyCommand>("detectAnomalies");
             config.AddCommand<DiffCommand>("diff");
             config.AddCommand<BudgetsCommand>("budgets");
+            config.AddCommand<RegionsCommand>("regions");
             config.AddBranch("what-if", whatIf =>
             {
                 whatIf.AddCommand<RegionWhatIfCommand>("region");

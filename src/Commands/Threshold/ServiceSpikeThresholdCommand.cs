@@ -35,6 +35,12 @@ public class ServiceSpikeThresholdCommand : BaseThresholdCommand<ThresholdSettin
             settings.Debug, settings.GetScope, settings.Filter, settings.Metric,
             TimeframeType.Custom, prevFrom, prevTo)).ToList();
 
+        if (settings.UseUSD)
+        {
+            UsdCosts.ThrowIfMissing(currentServices.Concat(previousServices));
+            (currentServices, previousServices) = (currentServices.InUsd(), previousServices.InUsd());
+        }
+
         var currency = settings.UseUSD ? "USD" : (currentServices.FirstOrDefault()?.Currency
                        ?? previousServices.FirstOrDefault()?.Currency
                        ?? "USD");

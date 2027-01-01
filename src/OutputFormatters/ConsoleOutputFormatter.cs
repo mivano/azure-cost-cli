@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -57,7 +58,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         // Header
         var headerInfo =
-            $"[bold]Azure Cost Overview[/] for [blue]{accumulatedCostDetails.Subscription.displayName}[/] from [green]{accumulatedCostDetails.Costs.Min(a => a.Date)}[/] to [green]{accumulatedCostDetails.Costs.Max(a => a.Date)}[/]";
+            $"[bold]Azure Cost Overview[/] for [blue]{accumulatedCostDetails.Subscription.displayName.EscapeMarkup()}[/] from [green]{accumulatedCostDetails.Costs.Min(a => a.Date)}[/] to [green]{accumulatedCostDetails.Costs.Max(a => a.Date)}[/]";
 
         var rootTable = new Table();
         rootTable.Expand();
@@ -274,7 +275,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             var tree = new Tree("Cost by resources");
             tree.Guide(TreeGuide.Line);
 
-            foreach (var resource in resources)
+            var meters = resources.ToLookup(a => a.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            foreach (var resource in MergeMeters(settings, resources))
             {
                 var table = new Table()
                     .Border(TableBorder.SimpleHeavy)
@@ -305,9 +307,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Meter")
                     .AddColumn("Cost", column => column.RightAligned());
 
-                foreach (var metered in resources
-                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
-                             .OrderByDescending(a => a.Cost))
+                foreach (var metered in meters[resource.ResourceId].OrderByDescending(a => a.Cost))
                 {
                     subTable.AddRow(new Markup(metered.ServiceName.EscapeMarkup()),
                         new Markup(metered.ServiceTier.EscapeMarkup()),
@@ -363,7 +363,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     {
         if (settings.Chart == BudgetChart.Gauge)
         {
-            ConsoleCharts.WriteGauges(budgets, DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime));
+            // A file does not tell when it was saved, so its spending cannot be compared with today.
+            ConsoleCharts.WriteGauges(budgets, settings.Input == null ? DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime) : null);
             return Task.CompletedTask;
         }
 
@@ -631,7 +632,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var item in groupedByName)
         {
-            var n = tree.AddNode($"[dim]{settings.Dimension}[/]: [bold]{item.Key}[/]");
+            var n = tree.AddNode($"[dim]{settings.Dimension.EscapeMarkup()}[/]: [bold]{item.Key.EscapeMarkup()}[/]");
 
             foreach (var anomaly in item.GroupBy(a => a.AnomalyType))
             {
@@ -742,11 +743,11 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var tag in byTags)
         {
-            var n = tree.AddNode($"[dim]key[/]: [bold]{tag.Key}[/]");
+            var n = tree.AddNode($"[dim]key[/]: [bold]{tag.Key.EscapeMarkup()}[/]");
 
             foreach (var tagValue in tag.Value)
             {
-                var subNode = n.AddNode($"[dim]value[/]: [bold]{tagValue.Key}[/]");
+                var subNode = n.AddNode($"[dim]value[/]: [bold]{tagValue.Key.EscapeMarkup()}[/]");
                 var table = new Table();
                 table.Border(TableBorder.Rounded);
                 table.AddColumn("Name");
@@ -759,9 +760,9 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 {
                     table.AddRow(
                         new Markup(PortalLink.ToMarkup(costResourceItem, settings.CostApiAddress)),
-                        new Markup(costResourceItem.ResourceGroupName),
-                        new Markup(costResourceItem.ResourceType),
-                        new Markup(costResourceItem.ResourceLocation),
+                        new Markup(costResourceItem.ResourceGroupName.EscapeMarkup()),
+                        new Markup(costResourceItem.ResourceType.EscapeMarkup()),
+                        new Markup(costResourceItem.ResourceLocation.EscapeMarkup()),
                         settings.UseUSD
                             ? new Money(costResourceItem.CostUSD, "USD")
                             : new Money(costResourceItem.Cost, costResourceItem.Currency)
@@ -801,13 +802,13 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
         foreach (var (resource, prices) in pricesByRegion)
         {
-            var n = tree.AddNode($"[dim]Resource[/]: [bold]{resource.properties.resourceName}[/]");
+            var n = tree.AddNode($"[dim]Resource[/]: [bold]{resource.properties.resourceName.EscapeMarkup()}[/]");
             var currentPriceRegion = prices.First(a => a.Location == resource.properties.resourceLocation);
             
-            n.AddNode($"[dim]Group[/]: [bold]{resource.properties.resourceGroup}[/]");
-            n.AddNode($"[dim]Product[/]: [bold]{resource.properties.product}[/]");
+            n.AddNode($"[dim]Group[/]: [bold]{resource.properties.resourceGroup.EscapeMarkup()}[/]");
+            n.AddNode($"[dim]Product[/]: [bold]{resource.properties.product.EscapeMarkup()}[/]");
             n.AddNode(
-                $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure})");
+                $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure.EscapeMarkup()})");
             n.AddNode(
                 $"[dim]Current cost[/]: [bold]{Money.FormatMoney(resource.properties.quantity * resource.properties.effectivePrice, resource.properties.billingCurrency)}[/]");
 
@@ -847,8 +848,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
 
                 resourceTable.AddRow(
                     new Markup(price.Location == resource.properties.resourceLocation
-                        ? $"[bold green]{price.Location}[/]"
-                        : price.Location),
+                        ? $"[bold green]{price.Location.EscapeMarkup()}[/]"
+                        : price.Location.EscapeMarkup()),
                     new Money(price.RetailPrice, price.CurrencyCode, 6),
                     new Money(price.RetailPrice * resource.properties.quantity, price.CurrencyCode),
                     deviation > 0 ? new Markup($"[red]{deviation:N2}%[/]") : new Markup($"[green]{deviation:N2}%[/]"),
@@ -1134,6 +1135,128 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             table.AddRow("Threshold", $"{result.ThresholdValue.Value:N2}");
 
         AnsiConsole.Write(table);
+
+        return Task.CompletedTask;
+    }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
+    {
+        var (statusColor, statusLabel) = result.Status switch
+        {
+            AllocationCoverageStatus.Pass => ("green", "PASS"),
+            AllocationCoverageStatus.BelowThreshold => ("red", "BELOW THRESHOLD"),
+            AllocationCoverageStatus.NoData => ("yellow", "NO DATA"),
+            _ => ("blue", "MEASURED")
+        };
+
+        var currency = result.Currency.EscapeMarkup();
+
+        var summaryTable = new Table()
+            .RoundedBorder()
+            .Expand()
+            .Title("[bold]Allocation Coverage Summary[/]")
+            .AddColumn("Metric")
+            .AddColumn(new TableColumn("Value").RightAligned());
+
+        summaryTable.AddRow("Status", $"[{statusColor} bold]{statusLabel}[/]");
+        summaryTable.AddRow("Total billed spend", Money.FormatMoney(result.TotalBilledCost, currency));
+        summaryTable.AddRow("Attributable spend", Money.FormatMoney(result.AttributableCost, currency));
+        summaryTable.AddRow("Tagged spend (all required tags)", Money.FormatMoney(result.TaggedCost, currency));
+        summaryTable.AddRow("Untagged resource spend", Money.FormatMoney(result.UntaggedCost, currency));
+        summaryTable.AddRow("Unattributed spend (no resource ID)", Money.FormatMoney(result.UnattributedCost, currency));
+        if (result.CreditRowCount > 0)
+        {
+            summaryTable.AddRow("Credits / adjustments", Money.FormatMoney(result.CreditOrAdjustmentCost, currency));
+            summaryTable.AddRow("Net cost", Money.FormatMoney(result.NetCost, currency));
+        }
+
+        summaryTable.AddRow("Total coverage", result.TotalCoveragePercent.HasValue
+            ? $"{result.TotalCoveragePercent.Value:0.00##}%"
+            : "N/A");
+        summaryTable.AddRow("Attributable coverage", result.AttributableCoveragePercent.HasValue
+            ? $"{result.AttributableCoveragePercent.Value:0.00##}%"
+            : "N/A");
+        if (result.MinCoveragePercent.HasValue)
+            summaryTable.AddRow("Minimum coverage target", $"{result.MinCoveragePercent.Value:0.00##}%");
+
+        if (result.Status == AllocationCoverageStatus.NoData)
+            summaryTable.AddRow("Message", result.Message.EscapeMarkup());
+        AnsiConsole.Write(summaryTable);
+
+        if (result.PerTagCoverage.Count > 0)
+        {
+            var tagTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Per-Tag Dollar-Weighted Coverage[/]")
+                .AddColumn("Tag Key")
+                .AddColumn(new TableColumn("Tagged").RightAligned())
+                .AddColumn(new TableColumn("Untagged").RightAligned())
+                .AddColumn(new TableColumn("Unattributed").RightAligned())
+                .AddColumn(new TableColumn("Total %").RightAligned())
+                .AddColumn(new TableColumn("Attributable %").RightAligned())
+                .AddColumn(new TableColumn("Untagged Resources").RightAligned());
+
+            foreach (var tag in result.PerTagCoverage)
+            {
+                tagTable.AddRow(
+                    tag.TagKey.EscapeMarkup(),
+                    Money.FormatMoney(tag.TaggedCost, currency),
+                    Money.FormatMoney(tag.UntaggedCost, currency),
+                    Money.FormatMoney(tag.UnattributedCost, currency),
+                    tag.TotalCoveragePercent.HasValue ? $"{tag.TotalCoveragePercent.Value:0.00##}%" : "N/A",
+                    tag.AttributableCoveragePercent.HasValue ? $"{tag.AttributableCoveragePercent.Value:0.00##}%" : "N/A",
+                    tag.UntaggedResourceCount.ToString(CultureInfo.CurrentCulture));
+            }
+
+            AnsiConsole.Write(tagTable);
+        }
+
+        if (result.TopUntaggedResources.Count > 0)
+        {
+            var untaggedTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Top Untagged Resources[/]")
+                .AddColumn("Resource")
+                .AddColumn("Resource Group")
+                .AddColumn("Missing Tags")
+                .AddColumn(new TableColumn("Untagged Spend").RightAligned());
+
+            foreach (var resource in result.TopUntaggedResources)
+            {
+                untaggedTable.AddRow(
+                    PortalLink.ToMarkup(resource.ResourceName, resource.ResourceId, settings.CostApiAddress),
+                    resource.ResourceGroupName.EscapeMarkup(),
+                    string.Join(", ", resource.MissingTags).EscapeMarkup(),
+                    Money.FormatMoney(resource.UntaggedCost, currency));
+            }
+
+            AnsiConsole.Write(untaggedTable);
+        }
+
+        if (result.UnattributedBreakdown.Count > 0)
+        {
+            var unattributedTable = new Table()
+                .RoundedBorder()
+                .Expand()
+                .Title("[bold]Unattributed Spend Breakdown[/]")
+                .AddColumn("Charge Type")
+                .AddColumn("Publisher Type")
+                .AddColumn(new TableColumn("Rows").RightAligned())
+                .AddColumn(new TableColumn("Spend").RightAligned());
+
+            foreach (var group in result.UnattributedBreakdown)
+            {
+                unattributedTable.AddRow(
+                    group.ChargeType.EscapeMarkup(),
+                    group.PublisherType.EscapeMarkup(),
+                    group.RowCount.ToString(CultureInfo.CurrentCulture),
+                    Money.FormatMoney(group.Cost, currency));
+            }
+
+            AnsiConsole.Write(unattributedTable);
+        }
 
         return Task.CompletedTask;
     }

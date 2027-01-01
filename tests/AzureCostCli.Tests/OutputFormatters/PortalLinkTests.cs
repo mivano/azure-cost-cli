@@ -31,6 +31,10 @@ public class PortalLinkTests
         PortalLink.GetUrl(resourceId, costApiAddress).ShouldBeNull();
 
     [Fact]
+    public void GetUrl_ReturnsNull_ForTheDemoData() =>
+        PortalLink.GetUrl($"/subscriptions/{DemoCostRetriever.SubscriptionId}/resourceGroups/rg/providers/p/t/vm1", PublicCloud).ShouldBeNull();
+
+    [Fact]
     public void GetUrl_EscapesSpecialCharacters() =>
         PortalLink.GetUrl("/subscriptions/sub/a name [x]", PublicCloud)
             .ShouldBe("https://portal.azure.com/#resource/subscriptions/sub/a%20name%20%5Bx%5D");

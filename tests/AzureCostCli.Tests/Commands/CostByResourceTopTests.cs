@@ -79,7 +79,7 @@ public class CostByResourceTopTests
         var output = await Run(IssueExample(), "--chart", "treemap", "--top", "3");
 
         output.ShouldContain("not in the chart: -60.00 EUR");
-        output.ShouldContain("Shows the top 3 of 10 resources");
+        output.ShouldContain("Shows the top 3 of 9 resources");
     }
 
     [Fact]
@@ -109,22 +109,62 @@ public class CostByResourceTopTests
     }
 
     [Fact]
-    public async Task Text_MergesTheMetersOfCaseVariantIds()
+    public async Task Text_ShowsEachResourceAndMeterOnce()
     {
-        List<CostResourceItem> rows = [Res("vm", 50, "m1"), Res("VM", 30, "m2")];
+        List<CostResourceItem> rows = [Res("vm", 50, "m1"), Res("other", 40, "m3"), Res("VM", 30, "m2")];
 
         var detailed = await Run(rows, "-o", "text");
-        detailed.Split('\n').Count(l => l.Contains("+ svc") && l.Contains("m1")).ShouldBe(2);
-        detailed.Split('\n').Count(l => l.Contains("+ svc") && l.Contains("m2")).ShouldBe(2);
+        detailed.ReplaceLineEndings("\n").ShouldEndWith(string.Join('\n',
+            "vm \t type \t EU West \t rg1 \t 80.00 EUR",
+            "  + svc \t tier \t m1 \t 50.00 EUR",
+            "  + svc \t tier \t m2 \t 30.00 EUR",
+            "other \t type \t EU West \t rg1 \t 40.00 EUR",
+            "  + svc \t tier \t m3 \t 40.00 EUR",
+            ""));
 
         var merged = await Run(rows, "-o", "text", "--exclude-meter-details");
         merged.ShouldNotContain("+ svc");
     }
 
     [Theory]
+    [InlineData("cost", "many,one,small")]
+    [InlineData("cost-asc", "small,one,many")]
+    [InlineData("name", "many,one,small")]
+    public async Task Text_SortsByTheTotalOfTheResource(string sort, string expected)
+    {
+        // The most expensive meter is not of the most expensive resource.
+        List<CostResourceItem> rows = [Res("one", 60), Res("many", 50, "m1"), Res("many", 45, "m2"), Res("small", 47)];
+
+        var output = await Run(rows, "-o", "text", "--sort", sort);
+
+        output.Split('\n').Where(l => l.Contains(" \t type")).Select(l => l.Split(' ')[0]).ShouldBe(expected.Split(','));
+    }
+
+    [Fact]
+    public async Task Text_WithUsd_ShowsTheMetersInUsd()
+    {
+        var output = await Run([Res("vm", 50, "m1")], "-o", "text", "--useUSD");
+
+        Line(output, "+ svc").ShouldEndWith("100.00 USD");
+        output.ShouldNotContain("EUR");
+    }
+
+    [Theory]
+    [InlineData(5, "--exclude-meter-details")]
+    [InlineData(8)]
+    public async Task Markdown_TableRowsHaveTheSameNumberOfCells(int cells, params string[] options)
+    {
+        var output = await Run([Res("vm", 50, "m1")], ["-o", "markdown", .. options]);
+
+        var table = output.Split('\n').Where(l => l.StartsWith('|')).ToList();
+        table.Count.ShouldBe(3);
+        table.ShouldAllBe(l => l.Count(c => c == '|') == cells + 1);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Console_Table_MergesTheMetersOfCaseVariantIds(bool excludeMeterDetails)
+    public async Task Console_Table_ShowsEachResourceAndMeterOnce(bool excludeMeterDetails)
     {
         List<CostResourceItem> rows = [Res("vm", 50, "meter-one"), Res("VM", 30, "meter-two")];
         string[] options = excludeMeterDetails ? ["--exclude-meter-details"] : [];
@@ -138,9 +178,9 @@ public class CostByResourceTopTests
         }
         else
         {
-            // Each of the two rows shows the meters of both, as the IDs are the same resource.
-            output.Split('\n').Count(l => l.Contains("meter-one")).ShouldBe(2);
-            output.Split('\n').Count(l => l.Contains("meter-two")).ShouldBe(2);
+            output.Split('\n').Count(l => l.Contains("meter-one")).ShouldBe(1);
+            output.Split('\n').Count(l => l.Contains("meter-two")).ShouldBe(1);
+            output.Split('\n').Count(l => l.Contains("80.00 EUR")).ShouldBe(1);
         }
     }
 }

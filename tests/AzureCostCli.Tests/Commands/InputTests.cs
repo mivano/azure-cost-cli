@@ -57,11 +57,12 @@ public class InputTests
     [InlineData("costByResource", "--exclude-meter-details")]
     [InlineData("costByResource", "-o", "text")]
     [InlineData("budgets", "--chart", "table")]
-    [InlineData("budgets", "--chart", "gauge")]
     [InlineData("budgets", "-o", "text")]
     public async Task OtherOutput_IsTheSameAsWithoutInput(string command, params string[] options)
     {
-        string[] scope = ["-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-03"];
+        // Budgets have their own period.
+        string[] period = command == "budgets" ? [] : ["--from", "2026-11-01", "--to", "2026-11-03"];
+        string[] scope = ["-s", Subscription, .. period];
 
         var expected = await CommandRunner.Run(CreateRetriever(), [command, .. scope, .. options]);
         // The file only has the budgets when that chart is given.
@@ -71,6 +72,18 @@ public class InputTests
 
         expected.Output.ShouldNotBeEmpty();
         actual.Output.ShouldBe(expected.Output);
+    }
+
+    [Fact]
+    public async Task BudgetGauge_DoesNotCompareTheFileWithToday()
+    {
+        var json = await CommandRunner.Run(CreateRetriever(), ["budgets", "-s", Subscription, "-o", "json"]);
+
+        var actual = await CommandRunner.Run(NoAzure, ["budgets", "--input", "-", "--chart", "gauge"], json.Output);
+
+        actual.Output.ShouldContain("Spent 0.30 EUR of 40.00 EUR");
+        actual.Output.ShouldNotContain("pace");
+        actual.Output.ShouldNotContain("Even spending");
     }
 
     [Fact]
@@ -171,6 +184,7 @@ public class InputTests
     [Theory]
     [InlineData("detectAnomalies", "dailyCosts")]
     [InlineData("costByTag", "costByResource", "--tag", "env")]
+    [InlineData("allocationCoverage", "costByResource", "--tag", "env")]
     public async Task OutputOfAnotherCommand_GivesTheSameResultAsAzure(string command, string source, params string[] options)
     {
         var expected = await CommandRunner.Run(CreateRetriever(), [command, "-s", Subscription, "-o", "csv", .. options]);
@@ -242,6 +256,7 @@ public class InputTests
     [InlineData("costByResource", "budgets")]
     [InlineData("detectAnomalies", "dailyCosts")]
     [InlineData("costByTag", "costByResource", "--tag", "env")]
+    [InlineData("allocationCoverage", "costByResource", "--tag", "env")]
     public async Task OutputOfTheWrongCommand_IsRejected(string source, string command, params string[] sourceOptions)
     {
         var json = await CommandRunner.Run(CreateRetriever(), [source, "-s", Subscription, "-o", "json", .. sourceOptions]);

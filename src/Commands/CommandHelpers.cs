@@ -1,5 +1,6 @@
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
+using Spectre.Console.Cli;
 
 namespace AzureCostCli.Commands;
 
@@ -8,6 +9,22 @@ namespace AzureCostCli.Commands;
 /// </summary>
 public static class CommandHelpers
 {
+    /// <summary>The options that choose the period of the costs.</summary>
+    internal static readonly string[] PeriodOptions = ["-t", "--timeframe", "--from", "--to"];
+
+    /// <summary>The options that choose which costs to get, apart from the scope.</summary>
+    internal static readonly string[] CostOptions = [.. PeriodOptions, "--filter", "-m", "--metric"];
+
+    /// <summary>
+    /// Gives an error when one of the options is on the command line, for commands that do not use them. Otherwise, the
+    /// result seems to be for, say, another period. Values from the config file are fine, as these are for all commands.
+    /// </summary>
+    /// <param name="reason">The end of the message, after "--option cannot be used with".</param>
+    internal static ValidationResult RefuseOptions(CommandContext context, string[] options, string reason) =>
+        OfflineData.FindOption(context, options) is { } option
+            ? ValidationResult.Error($"{option} cannot be used with {reason}")
+            : ValidationResult.Success();
+
     /// <summary>
     /// Resolves the subscription ID from settings or Azure CLI fallback.
     /// Returns a ValidationResult error if subscription is required but cannot be resolved.
@@ -79,6 +96,17 @@ public static class CommandHelpers
         if (debug)
             AnsiConsole.WriteLine($"Version: {typeof(CommandHelpers).Assembly.GetName().Version}");
     }
+
+    /// <summary>
+    /// Whether the output only shows dollars. The JSON and CSV output keep the original rows, which have both amounts.
+    /// </summary>
+    public static bool ShowsOnlyUsd(CostSettings settings) =>
+        settings is { UseUSD: true, Output: OutputFormat.Console or OutputFormat.Text or OutputFormat.Markdown };
+
+    /// <summary>Tells on stderr that there is a forecast, but not in dollars.</summary>
+    public static void WarnForecastLacksUsd(bool isFile) =>
+        WaitNotifier.Write("Warning: the forecast is left out, as it has no amounts in US dollars." +
+                           (isFile ? " Files of earlier versions do not have these. Create the file again to include the forecast." : ""));
 
     /// <summary>
     /// Checks whether total cost exceeds the configured threshold.

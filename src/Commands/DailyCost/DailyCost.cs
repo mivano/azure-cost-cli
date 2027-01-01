@@ -53,6 +53,12 @@ public class DailyCostCommand : AsyncCommand<DailyCostSettings>
                     settings.IncludeTags);
             });
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(dailyCost);
+
+        if (CommandHelpers.ShowsOnlyUsd(settings))
+            dailyCost = dailyCost.InUsd();
+
         // Write the output
         await _outputFormatters[settings.Output]
             .WriteDailyCost(settings, dailyCost);

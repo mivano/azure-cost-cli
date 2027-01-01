@@ -18,7 +18,10 @@ public class WeeklyAverageThresholdCommand : BaseThresholdCommand<ThresholdSetti
             return ValidationResult.Error(
                 "The weekly-average command does not support --percentage. " +
                 "Use --fixed-amount to specify a monetary threshold.");
-        return base.Validate(context, settings);
+
+        var optionsResult = CommandHelpers.RefuseOptions(context, CommandHelpers.PeriodOptions,
+            "weekly-average, as it always uses the last 7 days (UTC).");
+        return optionsResult.Successful ? base.Validate(context, settings) : optionsResult;
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, ThresholdSettings settings,
@@ -34,6 +37,9 @@ public class WeeklyAverageThresholdCommand : BaseThresholdCommand<ThresholdSetti
         var costs = (await CostRetriever.RetrieveCosts(
             settings.Debug, settings.GetScope, settings.Filter, settings.Metric,
             TimeframeType.Custom, sevenDaysAgo, today)).ToList();
+
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(costs);
 
         var currency = settings.UseUSD ? "USD" : (costs.FirstOrDefault()?.Currency ?? "USD");
 

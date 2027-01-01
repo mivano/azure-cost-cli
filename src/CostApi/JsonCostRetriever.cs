@@ -85,13 +85,13 @@ public sealed class JsonCostRetriever : ICostRetriever
                     var days = root.Deserialize<List<DailyCostFile>>(Options)!;
                     result.Dimension = days.Select(d => d.Dimension).FirstOrDefault(d => d != null);
                     result._dailyCosts = days.SelectMany(d => d.Items.Select(i =>
-                        new CostDailyItem(d.Date, i.Name, i.Cost, i.CostUsd, i.Currency, i.Tags))).ToList();
+                        new CostDailyItem(d.Date, i.Name ?? string.Empty, i.Cost, i.CostUsd, i.Currency, i.Tags))).ToList();
                     break;
                 case CostByResource:
-                    result._resources = root.Deserialize<List<CostResourceItem>>(Options)!;
+                    result._resources = root.Deserialize<List<CostResourceItem>>(Options)!.Select(CheckResource).ToList();
                     break;
                 case Budgets:
-                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!.Select(NormalizeBudgetDates).ToList();
+                    result._budgets = root.Deserialize<List<BudgetItem>>(Options)!.Select(NormalizeBudget).ToList();
                     break;
             }
 
@@ -103,12 +103,33 @@ public sealed class JsonCostRetriever : ICostRetriever
         }
     }
 
+    private static CostResourceItem CheckResource(CostResourceItem resource) => resource with
+    {
+        ResourceId = resource.ResourceId ?? throw new InvalidDataException("It has a resource without a ResourceId."),
+        ResourceType = resource.ResourceType ?? string.Empty,
+        ResourceGroupName = resource.ResourceGroupName ?? string.Empty,
+        Tags = resource.Tags ?? []
+    };
+
     /// <summary>
-    /// Files from earlier versions have dates with an offset, which the deserializer converts to local time.
+    /// Files from earlier versions have null for notifications and contacts that Azure did not return.
+    /// They also have dates with an offset, which the deserializer converts to local time.
     /// Budget dates are UTC dates, as local time moves them a day back west of UTC.
     /// </summary>
-    internal static BudgetItem NormalizeBudgetDates(BudgetItem budget) =>
-        budget with { StartDate = ToUtc(budget.StartDate), EndDate = ToUtc(budget.EndDate) };
+    internal static BudgetItem NormalizeBudget(BudgetItem budget) => budget with
+    {
+        Name = budget.Name ?? string.Empty,
+        TimeGrain = budget.TimeGrain ?? string.Empty,
+        StartDate = ToUtc(budget.StartDate),
+        EndDate = ToUtc(budget.EndDate),
+        Notifications = (budget.Notifications ?? []).OfType<Notification>().Select(n => n with
+        {
+            Operator = n.Operator ?? string.Empty,
+            ContactEmails = n.ContactEmails ?? [],
+            ContactRoles = n.ContactRoles ?? [],
+            ContactGroups = n.ContactGroups ?? []
+        }).ToList()
+    };
 
     private static DateTime ToUtc(DateTime value) =>
         value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
@@ -126,6 +147,8 @@ public sealed class JsonCostRetriever : ICostRetriever
                 return root.TryGetProperty("query", out var query) && query.ValueKind == JsonValueKind.Null ? "diff" : AccumulatedCost;
             if (root.TryGetProperty("SubCommand", out _))
                 return "threshold";
+            if (root.TryGetProperty("PerTagCoverage", out _))
+                return "allocationCoverage";
             return root.EnumerateObject().Any() && root.EnumerateObject().All(tag =>
                 tag.Value.ValueKind == JsonValueKind.Object && tag.Value.EnumerateObject().All(value => IsList(value.Value)))
                 ? "costByTag"
@@ -156,14 +179,33 @@ public sealed class JsonCostRetriever : ICostRetriever
             string.Empty, file.Subscription?.DisplayName ?? "unknown subscription", string.Empty,
             new SubscriptionPolicies(string.Empty, string.Empty, string.Empty));
 
-        _accumulatedCost = new AccumulatedCostDetails(subscription, null, file.Cost, file.ForecastedCosts,
+        var lacksUsd = ForecastLacksUsdIn(file);
+        var forecast = file.ForecastedCosts
+            .Select(c => new CostItem(c.Date, c.Cost, lacksUsd ? 0 : c.CostUsd!.Value, c.Currency)).ToList();
+
+        _accumulatedCost = new AccumulatedCostDetails(subscription, null, file.Cost, forecast,
             ToItems(file.ByServiceNames, c => c.ServiceName),
             ToItems(file.ByLocation, c => c.Location),
             ToItems(file.ByResourceGroup, c => c.ResourceGroup),
-            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudgetDates).ToList(), AnchorDate = file.Totals?.AnchorDate };
+            file.BySubscription == null ? null : ToItems(file.BySubscription, c => c.Subscription)) { Budgets = file.Budgets?.Select(NormalizeBudget).ToList(), AnchorDate = file.Totals?.AnchorDate, ForecastLacksUsd = lacksUsd };
 
         static List<CostNamedItem> ToItems(List<NamedCost> costs, Func<NamedCost, string?> getName) =>
             costs.Select(c => new CostNamedItem(getName(c) ?? string.Empty, c.Cost, c.CostUsd, c.Currency)).ToList();
+    }
+
+    /// <summary>
+    /// Earlier versions wrote the forecast in the billing currency as CostUsd as well. Those files do not have
+    /// forecastHasCostUsd, and the same amount twice for every cost that is not in dollars.
+    /// </summary>
+    private static bool ForecastLacksUsdIn(AccumulatedCostFile file)
+    {
+        if (file.ForecastHasCostUsd == false || file.ForecastedCosts.Any(c => c.CostUsd == null))
+            return true;
+        if (file.ForecastHasCostUsd == true)
+            return false;
+
+        var others = file.ForecastedCosts.Where(c => c.Cost != 0 && !UsdCosts.IsUsd(c.Currency)).ToList();
+        return others.Count > 0 && others.All(c => c.CostUsd == c.Cost);
     }
 
     // The options for the query have no effect here. They are rejected before, see OfflineData.
@@ -176,6 +218,8 @@ public sealed class JsonCostRetriever : ICostRetriever
 
     public Task<IEnumerable<CostItem>> RetrieveForecastedCosts(bool includeDebugOutput, Scope scope, string[] filter, MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to) => Task.FromResult(Accumulated.ForecastedCosts);
+
+    public bool ForecastLacksUsd => Accumulated.ForecastLacksUsd;
 
     public Task<IEnumerable<CostNamedItem>> RetrieveCostByServiceName(bool includeDebugOutput, Scope scope, string[] filter,
         MetricType metric, TimeframeType timeFrame, DateOnly from, DateOnly to) => Task.FromResult(Accumulated.ByServiceNameCosts);
@@ -223,10 +267,11 @@ public sealed class JsonCostRetriever : ICostRetriever
         string? BillingAccount = null, string? EnrollmentAccount = null, DateOnly? From = null, DateOnly? To = null, string[]? Filter = null);
 
     // The shape of the JSON files. Parameters with a default value are missing in files of older versions.
-    private record AccumulatedCostFile(List<CostItem> Cost, List<CostItem> ForecastedCosts, List<NamedCost> ByServiceNames,
+    private record AccumulatedCostFile(List<CostItem> Cost, List<ForecastedCost> ForecastedCosts, List<NamedCost> ByServiceNames,
         List<NamedCost> ByLocation, List<NamedCost> ByResourceGroup, List<NamedCost>? BySubscription = null,
         SubscriptionName? Subscription = null, CostQuery? Query = null, List<BudgetItem>? Budgets = null,
-        FileTotals? Totals = null);
+        FileTotals? Totals = null, bool? ForecastHasCostUsd = null);
+    private record ForecastedCost(DateOnly Date, double Cost, double? CostUsd, string Currency);
     private record FileTotals(DateOnly? AnchorDate = null);
     private record NamedCost(double Cost, double CostUsd, string Currency, string? ServiceName = null, string? Location = null,
         string? ResourceGroup = null, string? Subscription = null);

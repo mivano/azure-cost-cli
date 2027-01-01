@@ -43,6 +43,12 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
                     settings.GetToDate());
             });
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(resources);
+
+        if (CommandHelpers.ShowsOnlyUsd(settings))
+            resources = resources.InUsd();
+
         var byTags = GetResourcesByTag(resources, settings.IncludeUntagged, settings.Tags.ToArray());
 
         // Write the output

@@ -44,12 +44,15 @@ public sealed class CalendarHeatmap : Renderable
 
             var blockWeeks = Enumerable.Range(block, Math.Min(weeksPerBlock, weeks - block)).ToList();
 
-            // Name the month above the week in which it starts.
+            // Name the month above the week in which it starts. When that is the first week of the chart, name it above
+            // the second week, as the first one has the name of the month before.
             yield return new Segment(new string(' ', labelWidth));
             foreach (var week in blockWeeks)
             {
                 var days = Enumerable.Range(0, 7).Select(i => start.AddDays(week * 7 + i)).Where(d => d >= first && d <= last).ToList();
-                var month = days.Where(d => d.Day == 1 || week == block).Select(d => (int?)d.Month).LastOrDefault();
+                var month = week == 0
+                    ? first.Month
+                    : days.Where(d => d.Day == 1 || week == block || (week == 1 && d.Month != first.Month)).Select(d => (int?)d.Month).LastOrDefault();
                 var name = month == null ? "" : format.GetAbbreviatedMonthName(month.Value);
                 yield return new Segment(" " + ChartText.Fit(name, CellWidth, options.Unicode), ChartColors.Bold);
             }

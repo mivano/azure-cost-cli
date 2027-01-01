@@ -1,4 +1,5 @@
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -16,8 +17,7 @@ public static class OfflineData
 {
     private static readonly string[] ScopeOptions =
         ["-s", "--subscription", "-g", "--resource-group", "-b", "--billing-account", "-e", "--enrollment-account"];
-    private static readonly string[] QueryOptions =
-        [.. ScopeOptions, "-t", "--timeframe", "--from", "--to", "--filter", "-m", "--metric"];
+    private static readonly string[] QueryOptions = [.. ScopeOptions, .. CommandHelpers.CostOptions];
 
     private const string UnknownDimension = "(unknown dimension)";
 
@@ -98,7 +98,7 @@ public static class OfflineData
             case DailyCostSettings or DetectAnomalySettings:
                 command = JsonCostRetriever.DailyCosts;
                 break;
-            case CostByResourceSettings or CostByTagSettings:
+            case CostByResourceSettings or CostByTagSettings or AllocationCoverageSettings:
                 command = JsonCostRetriever.CostByResource;
                 break;
             case BudgetsSettings:
@@ -115,6 +115,10 @@ public static class OfflineData
         if (FindOption(context, QueryOptions) is { } option)
             return ValidationResult.Error($"{option} cannot be used with --input, as the file already contains the result of the query. " +
                                           $"Use {option} when you create the file.");
+
+        // Spectre.Console.Cli fills in this name when the option has no value.
+        if (settings.Input == "__default_command")
+            return ValidationResult.Error("--input needs the name of a file, or - to read from the standard input.");
 
         JsonCostRetriever input;
         var name = settings.Input == "-" ? "the standard input" : $"the input file '{settings.Input}'";
@@ -173,7 +177,7 @@ public static class OfflineData
                 resources.ExcludeMeterDetails |= !input.HasMeterDetails;
                 break;
 
-            case CostByTagSettings when !input.HasMeterDetails:
+            case CostByTagSettings or AllocationCoverageSettings when !input.HasMeterDetails:
                 return ValidationResult.Error("The input was created with --exclude-meter-details, which keeps only one set of tags per resource. " +
                                               "Create the file without that option to get the costs by tag.");
         }
@@ -196,7 +200,7 @@ public static class OfflineData
     }
 
     /// <summary>Returns the first of the options that is on the command line, also when written as --option=value.</summary>
-    private static string? FindOption(CommandContext context, params string[] options) =>
+    internal static string? FindOption(CommandContext context, params string[] options) =>
         context.Arguments.TakeWhile(a => a != "--")
             .Where(a => a.StartsWith('-'))
             .Select(a => a.Split('=', ':')[0])

@@ -137,6 +137,9 @@ public sealed class Treemap : Renderable
         if (maxItems is > 0 && maxItems < keep)
             keep = maxItems.Value - 1;
 
+        // No layout has more boxes than this, so do not try one for each of thousands of items.
+        keep = Math.Min(keep, width * height / MinimumBoxWidth);
+
         for (; keep > 0; keep--)
         {
             var kept = sortedItems.Take(keep).ToList();

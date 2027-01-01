@@ -3,6 +3,7 @@ using AzureCostCli.Commands;
 using AzureCostCli.Infrastructure;
 using Spectre.Console;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -24,6 +25,13 @@ if (args.Contains("--no-color"))
 {
     AnsiConsole.Profile.Capabilities.ColorSystem = ColorSystem.NoColors;
     AnsiConsole.Profile.Capabilities.Ansi = false;
+}
+
+// Spectre.Console.Cli ignores everything after --, so the options there would have no effect and no message.
+if (args.SkipWhile(a => a != "--").Skip(1).FirstOrDefault() is { } ignored)
+{
+  Console.Error.WriteLine($"Error: '{ignored}' has no effect after --. Put all options before it, or leave out the --.");
+  return -1;
 }
 
 // Setup the DI
@@ -83,6 +91,7 @@ app.Configure(config =>
   config.AddExample(new[] { "budgets", "-s", "00000000-0000-0000-0000-000000000000" });
   config.AddExample(new[] { "detectAnomalies", "--dimension", "ResourceId", "--recent-activity-days", "4" });
   config.AddExample(new[] { "costByTag", "--tag", "cost-center" });
+  config.AddExample(new[] { "allocationCoverage", "--tag", "cost-center", "--tag", "owner", "--min-coverage", "85" });
   config.AddExample(new[] { "accumulatedCost", "--input", "costs.json", "--chart", "treemap" });
   config.AddExample(new[] { "accumulatedCost", "--demo" });
   
@@ -103,6 +112,9 @@ app.Configure(config =>
 
   config.AddCommand<CostByTagCommand>("costByTag")
     .WithDescription("Show the cost details by the provided tag key(s).");
+
+  config.AddCommand<AllocationCoverageCommand>("allocationCoverage")
+    .WithDescription("Evaluate dollar-weighted required tag allocation coverage.");
   
   config.AddCommand<DetectAnomalyCommand>("detectAnomalies")
     .WithDescription("Detect anomalies and trends.");

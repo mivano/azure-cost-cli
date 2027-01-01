@@ -26,7 +26,7 @@ dotnet tool install --global azure-cost-cli
 dotnet tool update --global azure-cost-cli
 ```
 
-Use `--version` to install a specific version. Add `--no-cache` when the latest version is not found.
+Show the installed version with `azure-cost --version`, without a command or other options. Add `--version <version>` to `dotnet tool update` to install a specific version. Add `--no-cache` when the latest version is not found.
 
 ## Quick start
 
@@ -69,7 +69,7 @@ The first command lists all commands. The second lists the options of one comman
 | `-e`, `--enrollment-account` | Use an enrollment account, together with `-b`. |
 | `-t`, `--timeframe`, `--from`, `--to` | The period, see [Timeframe](#timeframe). |
 | `-m`, `--metric` | `ActualCost` (default) or `AmortizedCost`. Amortized costs spread the purchase of reservations and savings plans over their term. |
-| `--useUSD` | Show US dollars instead of the billing currency. |
+| `--useUSD` | Show US dollars instead of the billing currency. Gives an error when Azure has no amounts in dollars. The JSON and CSV output keep the rows in the billing currency, with the dollars next to them. `detectAnomalies` is completely in dollars. |
 | `--filter` | Only the costs that match, see [Filter](#filter). |
 | `-o`, `--output` | The [output format](#output-formats). |
 | `--query` | A JMESPath expression for JSON output, see [Query](#query). |
@@ -97,6 +97,8 @@ azure-cost accumulatedCost --from 2026-12-01 --to 2026-12-25
 ```
 
 With only `--from`, the period ends today. With only `--to`, it starts on the first day of the previous month.
+
+Commands that do not use the period, `--filter` or `--metric` give an error when you add them: `budgets`, `regions` and [`diff` with files](#file-based-comparison). `threshold daily-change` and `weekly-average` refuse only the period, and `what-if` refuses `-t`. Values from the [configuration file](#configuration-file) never give this error.
 
 ### Filter
 
@@ -155,6 +157,7 @@ For Azure Government or Azure China, set the address of the API, ending with `/`
 | [`accumulatedCost`](#accumulated-cost) | Totals, forecast, and costs per service, location and resource group (default) |
 | [`costByResource`](#cost-by-resource) | Costs per resource |
 | [`costByTag`](#cost-by-tag) | Costs per value of a tag |
+| [`allocationCoverage`](#allocation-coverage) | Share of the costs that has the required tags |
 | [`dailyCosts`](#daily-costs) | Costs per day |
 | [`detectAnomalies`](#detect-anomalies) | Unexpected changes in the daily costs |
 | [`budgets`](#budgets) | Budgets, spending and forecast |
@@ -171,9 +174,12 @@ The costs since the start of the period, with the forecast when Azure has one.
 azure-cost accumulatedCost -s 00000000-0000-0000-0000-000000000000
 ```
 
-"Today", "Yesterday", "Last 7 days" and "Last 30 days" count from the day you run the tool (UTC), and only include days in the chosen period. "Last 7 days" and "Last 30 days" include today. Azure usually has no costs for today yet, so "Today" is then 0 in the `json`, `text` and `markdown` output.
+"Today", "Yesterday", "Last 7 days" and "Last 30 days" only include days in the chosen period. The day they count back from depends on the period:
 
-When the period ended more than 29 days ago (`--to` or `TheLastMonth`), these totals count back from the last day of the period instead (for `TheLastMonth`, the last day with costs). The `json` output shows the day they count from as `totals.anchorDate` (`diff -o json` has it too), and `text` and `markdown` use the dates (`2026-03-31`) instead of "Today" and "Yesterday". The `console` output counts from the last day with costs when that is before today.
+- The period is still running: today (UTC). Azure usually has no costs for today yet, so "Today" is then 0.
+- The period has ended (`--to` is before today, or `TheLastMonth`): the last day with costs. `text` and `markdown` then show the dates (`2026-03-31`) instead of "Today" and "Yesterday".
+
+The `json` output has this day as `totals.anchorDate`. The `console` output always counts from the last day with costs. `diff -o json` always counts from today.
 
 `--chart treemap` shows boxes, where a bigger box means a bigger cost. Credits, and amounts that are too small to draw, are listed below the chart:
 
@@ -193,10 +199,10 @@ azure-cost costByResource --exclude-meter-details --top 4
 
 ![Table of the four most expensive resources with type, location, resource group, tags and cost.](docs/screenshots/cost-by-resource.png)
 
-- Without `--exclude-meter-details`, there is a row per meter of each resource. With it, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
+- Without `--exclude-meter-details`, there is a row per meter of each resource. The `console` and `text` output show each resource once, with its total and its meters below it. With `--exclude-meter-details`, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
 - `--top 10` shows only the first 10 resources. `0` shows all (default).
 - `--sort` is `cost` (default, highest first), `cost-asc`, `name`, `resource-group`, `resource-type` or `location`.
-- Terminals that support links open the resource in the Azure portal when you click its name.
+- Terminals that support links open the resource in the Azure portal when you click its name. With `--input` and a file from Azure Government or Azure China, add the same `--costApiBaseAddress` as when you made the file, as the file does not contain it.
 - The `ResourceId` contains the subscription, resource group and name: `/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/{namespace}/{type}/{name}`.
 
 `--chart treemap` shows each resource group as a box, with its resources inside:
@@ -228,6 +234,16 @@ Tag: cost-center
   (untagged): 152.46 EUR (2 resources)
   innovation: 119.72 EUR (2 resources)
 ```
+
+### Allocation Coverage
+
+Checks what share of the costs has all required tags. Costs without a resource ID and without the required tags, such as tax, support or some marketplace charges, are shown separately as unattributed. Credits and refunds are excluded from the coverage percentage so they cannot hide untagged spend. When there are no positive costs, the status is `NoData` instead of 100%.
+
+```bash
+azure-cost allocationCoverage --tag cost-center --tag owner --min-coverage 85 --fail-on-threshold
+```
+
+Use `--tag` more than once for more required tags. With `--fail-on-threshold` (which needs `--min-coverage`), the exit code is 1 when coverage is below `--min-coverage` or when the status is `NoData`. `--top` limits the list of untagged resources (`0` shows all, default `10`).
 
 ### Daily Costs
 
@@ -316,7 +332,7 @@ azure-cost budgets
 
 The status is **OK** below 80% of the budget, **AT-RISK** from 80%, and **EXCEEDED** from 100%.
 
-`--chart gauge` shows the spending, and the forecast in a lighter shade. The arrow shows where you would be when you spend the same amount every day. It is left out when the start of the budget period is not known, such as for budgets per billing month.
+`--chart gauge` shows the spending, and the forecast in a lighter shade. The arrow shows where you would be when you spend the same amount every day. It is left out when the start of the budget period is not known, such as for budgets per billing month, and with `--input`, as the file does not tell when it was saved.
 
 ![Bar for each budget with the spending, the forecast and an arrow for an even pace.](docs/screenshots/budgets-gauge.png)
 
@@ -330,7 +346,7 @@ azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-0
 
 ![Tables per service, location and resource group with the costs in both periods and the change.](docs/screenshots/diff.png)
 
-The pictures in this section show `azure-cost diff --demo`, which compares the last 30 days with the 30 days before.
+The pictures in this section show `azure-cost diff --demo`, which compares the last 30 days with the 30 days before. With `--demo` and only `--to`, the target period is the 30 days until that date. With only `--from`, it runs from that date until today. The source period is then the same number of days before it.
 
 `--chart treemap` shows what changed and how much it matters. The size of a box is the cost in the target period. The color and the text show the change: red is higher, blue is lower, in steps at 5%, 25% and 50%. Items without earlier costs are marked "new". Removed items and credits are listed below the chart.
 
@@ -354,7 +370,9 @@ azure-cost accumulatedCost -o json > new.json
 azure-cost diff --compare-from old.json --compare-to new.json
 ```
 
-The tool warns on stderr when the two periods have different currencies.
+The files already contain the result of the query, so `-t`, `--from`, `--to`, `--filter` and `--metric` give an error here. Use them when you create the files.
+
+The tool warns on stderr when the two periods have different currencies. Use `--useUSD` to compare them in dollars.
 
 > In `diff -o json`, the amounts are changes: positive when the costs went up. New and removed items are included. `cost` only has days that are in both periods, so it is usually empty.
 
@@ -382,6 +400,8 @@ For each virtual machine it lists the current costs, and per region the retail p
 azure-cost what-if devtest
 ```
 
+The period is the first day of the previous month until today. Use `--from` and `--to` for another one; `-t` is not supported.
+
 Both use the `usageDetails` API, which returns other data than the API for the other commands.
 
 ### Threshold checks
@@ -396,10 +416,10 @@ azure-cost threshold service-spike --percentage 50
 
 | Command | Compares | Period |
 |---------|----------|--------|
-| `daily-change` | Today with yesterday | Always today and yesterday (UTC) |
+| `daily-change` | Today with yesterday | Always today and yesterday (UTC), other dates give an error |
 | `forecast-deviation` | The costs with the forecast of Azure | `--timeframe`, or `--from` and `--to` |
 | `service-spike` | Each service with the period of the same length before it | `--from` and `--to`. The default is the first day of the previous month until today. `--timeframe` is ignored. |
-| `weekly-average` | The average per day with a fixed amount | Always the last 7 days (UTC) |
+| `weekly-average` | The average per day with a fixed amount | Always the last 7 days (UTC), other dates give an error |
 
 | Option | Description |
 |--------|-------------|
@@ -407,7 +427,7 @@ azure-cost threshold service-spike --percentage 50
 | `--fixed-amount` | The highest increase as an amount. For `weekly-average`, the highest average per day. |
 | `--fail-on-threshold` | Exit with code 1 when the threshold is exceeded. Without it, the exit code is 0. |
 
-`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on.
+`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure. With `--useUSD`, the same happens when Azure returns the forecast only in the billing currency.
 
 Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold.
 
@@ -481,6 +501,7 @@ Shortened to one item per list:
   "forecastedCosts": [
     { "Date": "2026-12-31", "Cost": 163.6808, "Currency": "EUR", "CostUsd": 191.5065 }
   ],
+  "forecastHasCostUsd": true,
   "byServiceNames": [
     { "ServiceName": "Virtual Machines", "Cost": 847.5451, "Currency": "EUR", "CostUsd": 991.6278 }
   ],
@@ -571,7 +592,7 @@ cat costs.json | azure-cost accumulatedCost --input -
 |---------|--------------------------|
 | `accumulatedCost`, `dailyCosts`, `costByResource`, `budgets` | The same command |
 | `detectAnomalies` | `dailyCosts` |
-| `costByTag` | `costByResource`, made without `--exclude-meter-details` |
+| `costByTag`, `allocationCoverage` | `costByResource`, made without `--exclude-meter-details` |
 | `diff` | `accumulatedCost`, twice, with [`--compare-from` and `--compare-to`](#file-based-comparison) |
 
 ```bash
@@ -585,7 +606,8 @@ azure-cost costByTag --input resources.json --tag owner
 - Options for the request, such as the scope, the period, `--filter`, `--metric` and `--dimension`, belong in the first call. With `--input` they give an error.
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
-- "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, which is the day you made the file, or the end of the period for a file made for a period that ended more than 29 days before, so the totals stay the same. Files from earlier versions count from the earlier of `query.to` and the last day with costs when that is more than 29 days ago, and from the day you read the file otherwise.
+- "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, so they stay the same when you read the file later. For files of earlier versions, which do not have it, they count from the last day with costs.
+- With `--useUSD`, the forecast is left out for files from earlier versions, as these do not have it in dollars. A message on stderr tells you so.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.
@@ -609,13 +631,13 @@ azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
 
 ## CI/CD Cost Gates
 
-`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource`, `costByTag` and `dailyCosts`, also with `--input`. Other commands give an error. The output is written first, so a file is still complete. The message goes to stderr:
+`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`, also with `--input`. Other commands give an error. The output is written first, so a file is still complete. The message goes to stderr:
 
 ```text
 Cost threshold exceeded: 3,986.66 EUR > 500.00 EUR
 ```
 
-To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`.
+To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`. To check tag coverage, use [`allocationCoverage`](#allocation-coverage) with `--min-coverage` and `--fail-on-threshold`.
 
 | Exit code | Meaning |
 |-----------|---------|
@@ -754,6 +776,7 @@ azure-cost accumulatedCost -o markdown > costs.md 2> error.log
 | Connection failed | Check your network, VPN, proxy and certificates. |
 | A code that starts with `AADSTS` | A sign-in problem. Often, `az login` solves it. For an application, check its ID and secret. Conditional access policies need your administrator. Look up other codes at `https://login.microsoftonline.com/error?code=<number>`. |
 | Unknown option | Check the spelling, and see `--help` of the command. |
+| An option cannot be used with a command, or has no effect after `--` | Remove the option, as it would change nothing. |
 | Something else | Run the command again with `--debug` for the full error. Remove IDs and names before you share it. |
 
 ### Waiting and retries

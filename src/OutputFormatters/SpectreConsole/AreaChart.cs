@@ -72,8 +72,10 @@ public sealed class AreaChart : Renderable
 
             var isLine = lines.TryGetValue(row, out var lineLabel);
             var labelElements = isLine
-                ? ChartText.GetTextElements(ChartText.Truncate(lineLabel!, Math.Max(0, width - 2), options.Unicode)).ToList()
+                ? ChartText.GetTextElements(ChartText.Truncate(lineLabel!, Math.Max(0, width - 2), options.Unicode))
+                    .Where(e => ChartText.GetWidth(e) > 0).ToList()
                 : [];
+            var labelIndex = 0;
 
             for (var x = 0; x < width; x++)
             {
@@ -85,10 +87,10 @@ public sealed class AreaChart : Renderable
                 {
                     var background = eighths == 8 && !options.HasFewColors() ? color : (Color?)null;
                     var foreground = background == null ? LineColor : ChartText.GetReadableForeground(background.Value);
-                    var element = x > 0 && x <= labelElements.Count
-                        ? labelElements[x - 1]
-                        : options.Unicode ? "─" : "-";
-                    yield return new Segment(element, new Style(foreground, background, x > 0 && x <= labelElements.Count ? Decoration.Bold : null));
+                    var isLabel = x > 0 && labelIndex < labelElements.Count;
+                    var element = isLabel ? labelElements[labelIndex++] : options.Unicode ? "─" : "-";
+                    yield return new Segment(element, new Style(foreground, background, isLabel ? Decoration.Bold : null));
+                    // A wide character also takes the next cell.
                     x += Math.Max(0, ChartText.GetWidth(element) - 1);
                     continue;
                 }

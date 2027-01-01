@@ -36,7 +36,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public OutputFormat Output { get; set; } = OutputFormat.Console;
     
     [CommandOption("--input <FILE>")]
-    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
+    [Description("Use the Json output of an earlier run as input, instead of calling Azure. Use - to read from the standard input. For accumulatedCost, dailyCosts, costByResource and budgets, use the output of the same command. For detectAnomalies, use the output of dailyCosts, and for costByTag and allocationCoverage that of costByResource. Cannot be combined with options for the query, such as --timeframe or --filter.")]
     public string? Input { get; set; }
 
     [CommandOption("--demo")]
@@ -106,17 +106,30 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public int HttpTimeout { get; set; } = 100;
     
     [CommandOption("--fail-if-over")]
-    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource and costByTag. Not set by default.")]
+    [Description("Fail with exit code 1 if total cost exceeds this amount. Useful for CI/CD cost gates. Only for accumulatedCost, dailyCosts, costByResource, costByTag and allocationCoverage. Not set by default.")]
     public double? FailIfOver { get; set; }
 
     /// <summary>Whether the command has a total to check with --fail-if-over.</summary>
     protected virtual bool SupportsFailIfOver => false;
 
-    public override ValidationResult Validate() =>
-        FailIfOver.HasValue && !SupportsFailIfOver
-            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource or costByTag. " +
+    public override ValidationResult Validate()
+    {
+        // The parser also accepts numbers, such as --chart 7, and would then silently use the default.
+        foreach (var property in GetType().GetProperties().Where(p => p.PropertyType.IsEnum))
+        {
+            var value = property.GetValue(this)!;
+            if (!Enum.IsDefined(property.PropertyType, value))
+                return ValidationResult.Error($"'{value}' is not a valid value for --{property.Name.ToLowerInvariant()}. " +
+                                              $"Use one of: {string.Join(", ", Enum.GetNames(property.PropertyType))}.");
+        }
+
+        return FailIfOver.HasValue && !SupportsFailIfOver
+            ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
                                      "To check changes in the costs, use the threshold commands.")
-            : ValidationResult.Success();
+            : HttpTimeout < 1
+                ? ValidationResult.Error("--httpTimeout must be at least 1 second.")
+                : ValidationResult.Success();
+    }
     
     /// <summary>
     /// Automatically sets the timeframe to Custom if a From or To date is explicitly provided.

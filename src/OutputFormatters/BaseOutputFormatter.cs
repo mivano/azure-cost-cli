@@ -1,4 +1,5 @@
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -26,6 +27,21 @@ public abstract class BaseOutputFormatter
     /// <summary>The clock for "today" in the totals. Tests replace it.</summary>
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 
+    /// <summary>
+    /// Returns each resource once, with the total of its meters. The rows are sorted per meter, so sort again by the totals.
+    /// </summary>
+    protected static IEnumerable<CostResourceItem> MergeMeters(CostByResourceSettings settings, IEnumerable<CostResourceItem> rows)
+    {
+        var resources = CostResourceAggregator.AggregateByResource(rows);
+        double Cost(CostResourceItem resource) => settings.UseUSD ? resource.CostUSD : resource.Cost;
+        return settings.Sort.ToLowerInvariant() switch
+        {
+            "cost" => resources.OrderByDescending(Cost),
+            "cost-asc" => resources.OrderBy(Cost),
+            _ => resources
+        };
+    }
+
     public abstract Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails);
 
     public abstract Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
@@ -43,6 +59,8 @@ public abstract class BaseOutputFormatter
         AccumulatedCostDetails accumulatedCostTarget);
 
     public abstract Task WriteThreshold(ThresholdSettings settings, ThresholdResult result);
+
+    public abstract Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result);
 
 }
 
@@ -77,4 +95,7 @@ public record AccumulatedCostDetails(
 
     /// <summary>The date from which the totals were counted in the file that is read with --input. Null otherwise.</summary>
     public DateOnly? AnchorDate { get; init; }
+
+    /// <summary>Whether the amounts in US dollars of <see cref="ForecastedCosts"/> are missing.</summary>
+    public bool ForecastLacksUsd { get; init; }
 }

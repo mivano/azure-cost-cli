@@ -37,6 +37,18 @@ public interface ICostRetriever
         string[] filter, MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to) => Task.FromResult<CostBreakdown?>(null);
 
+    /// <summary>
+    /// Why the last call of <see cref="RetrieveForecastedCosts"/> failed, as that returns no error. Null when it
+    /// succeeded, also when Azure has no forecast.
+    /// </summary>
+    Exception? ForecastError => null;
+
+    /// <summary>
+    /// Whether the last result of <see cref="RetrieveForecastedCosts"/> has costs without the amounts in US dollars.
+    /// <see cref="CostItem.CostUsd"/> has no meaning then.
+    /// </summary>
+    bool ForecastLacksUsd => false;
+
     Task<IEnumerable<CostItem>> RetrieveForecastedCosts(bool includeDebugOutput, Scope scope, 
         string[] filter,MetricType metric,
         TimeframeType timeFrame, DateOnly from, DateOnly to);

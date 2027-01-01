@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -43,15 +44,17 @@ public class JsonOutputFormatter : BaseOutputFormatter
             },
             cost = accumulatedCostDetails.Costs.OrderBy(a => a.Date).Select(a => new { a.Date, a.Cost, a.Currency, a.CostUsd }),
             forecastedCosts = accumulatedCostDetails.ForecastedCosts.OrderByDescending(a => a.Date)
-                .Select(a => new { a.Date, a.Cost,  a.Currency, a.CostUsd }),
-            byServiceNames = accumulatedCostDetails.ByServiceNameCosts.OrderByDescending(a => a.Cost)
+                .Select(a => new { a.Date, a.Cost,  a.Currency, CostUsd = accumulatedCostDetails.ForecastLacksUsd ? (double?)null : a.CostUsd }),
+            // Files of earlier versions do not have this, and have the billing amount as CostUsd.
+            forecastHasCostUsd = !accumulatedCostDetails.ForecastLacksUsd,
+            byServiceNames = accumulatedCostDetails.ByServiceNameCosts.OrderByDescending(a => settings.UseUSD ? a.CostUsd : a.Cost)
                 .Select(a => new { ServiceName = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
-            ByLocation = accumulatedCostDetails.ByLocationCosts.OrderByDescending(a => a.Cost)
+            ByLocation = accumulatedCostDetails.ByLocationCosts.OrderByDescending(a => settings.UseUSD ? a.CostUsd : a.Cost)
                 .Select(a => new { Location = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
-            ByResourceGroup = accumulatedCostDetails.ByResourceGroupCosts.OrderByDescending(a => a.Cost)
+            ByResourceGroup = accumulatedCostDetails.ByResourceGroupCosts.OrderByDescending(a => settings.UseUSD ? a.CostUsd : a.Cost)
                 .Select(a => new { ResourceGroup = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
             // The rest is needed to show the same costs again with --input. There is no subscription for a diff.
-            BySubscription = accumulatedCostDetails.BySubscriptionCosts?.OrderByDescending(a => a.Cost)
+            BySubscription = accumulatedCostDetails.BySubscriptionCosts?.OrderByDescending(a => settings.UseUSD ? a.CostUsd : a.Cost)
                 .Select(a => new { Subscription = a.ItemName, a.Cost, a.Currency, a.CostUsd }),
             subscription = accumulatedCostDetails.Subscription is { } subscription
                 ? new { subscription.subscriptionId, subscription.displayName }
@@ -175,6 +178,12 @@ public class JsonOutputFormatter : BaseOutputFormatter
         WriteJson(settings, result);
         return Task.CompletedTask;
     }
+
+    public override Task WriteAllocationCoverage(AllocationCoverageSettings settings, AllocationCoverageResult result)
+    {
+        WriteJson(settings, result);
+        return Task.CompletedTask;
+    }
     
 public override Task WriteAccumulatedDiffCost(DiffSettings settings, AccumulatedCostDetails accumulatedCostSource,
     AccumulatedCostDetails accumulatedCostTarget)
@@ -206,13 +215,13 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
         .ToList();
 
     var diffResult = new AccumulatedCostDetails(null, null,
-        costDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
-        forecastedCostsDiff.Where(a=>a.Cost!=0).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        costDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        forecastedCostsDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
         GetChanges(accumulatedCostSource.ByServiceNameCosts, accumulatedCostTarget.ByServiceNameCosts),
         GetChanges(accumulatedCostSource.ByLocationCosts, accumulatedCostTarget.ByLocationCosts),
         GetChanges(accumulatedCostSource.ByResourceGroupCosts, accumulatedCostTarget.ByResourceGroupCosts),
         null
-    );
+    ) { ForecastLacksUsd = accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd };
 
     // The costs per day only contain days that are in both periods, so these do not add up to the total.
     double GetTotal(AccumulatedCostDetails details) => details.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
@@ -228,8 +237,11 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
             .Concat(target)
             .GroupBy(item => item.ItemName)
             .Select(group => new CostNamedItem(group.Key, group.Sum(i => i.Cost), group.Sum(i => i.CostUsd), group.First().Currency))
-            .Where(item => item.Cost != 0 || item.CostUsd != 0)
+            .Where(item => IsChange(item.Cost) || IsChange(item.CostUsd))
             .ToList();
+
+    /// <summary>Whether the amount is more than a rounding difference, as adding up the same costs can leave 5.5E-17.</summary>
+    private static bool IsChange(double amount) => Math.Abs(amount) >= 1e-8;
 
     private static void WriteJson(ICostSettings settings, object items)
     {
