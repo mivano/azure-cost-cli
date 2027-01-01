@@ -249,10 +249,11 @@ public class ConsoleChartTests
     }
 
     [Theory]
-    [InlineData("Monthly", "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget.")]
-    [InlineData("Quarterly", "Below budget so far: The total of 100.00 EUR up to 31 Oct is 50.00 EUR below My budget, which runs until 31 Dec.")]
-    public async Task Cumulative_KnowsThatLastMonthIsComplete_WithoutCostsOnItsLastDay(string grain, string expected) =>
-        (await CumulativeCosts([Budget(150, grain)], s => s.Timeframe = TimeframeType.TheLastMonth,
+    [InlineData("Monthly", TimeframeType.TheLastMonth, "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget.")]
+    [InlineData("BillingMonth", TimeframeType.TheLastBillingMonth, "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget.")]
+    [InlineData("Quarterly", TimeframeType.TheLastMonth, "Below budget so far: The total of 100.00 EUR up to 31 Oct is 50.00 EUR below My budget, which runs until 31 Dec.")]
+    public async Task Cumulative_KnowsThatLastMonthIsComplete_WithoutCostsOnItsLastDay(string grain, TimeframeType timeframe, string expected) =>
+        (await CumulativeCosts([Budget(150, grain)], s => s.Timeframe = timeframe,
             (new DateOnly(2026, 10, 1), 60), (new DateOnly(2026, 10, 29), 40))).ShouldContain(expected);
 
     [Fact]
