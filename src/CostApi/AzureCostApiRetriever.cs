@@ -905,7 +905,7 @@ public class AzureCostApiRetriever : ICostRetriever
             {
                 content = await ExecutePagedCallToCostApi(includeDebugOutput, CreatePayload(includeUsd: true), uri);
             }
-            catch (AzureApiException e) when (e.StatusCode == HttpStatusCode.BadRequest)
+            catch (AzureApiException e) when (e.StatusCode == HttpStatusCode.BadRequest && !IsNoForecast(e))
             {
                 // In case Azure has no dollars for this scope: a forecast in the billing currency is still useful
                 content = await ExecutePagedCallToCostApi(includeDebugOutput, CreatePayload(includeUsd: false), uri);
@@ -916,8 +916,7 @@ public class AzureCostApiRetriever : ICostRetriever
         }
         catch (Exception ex)
         {
-            // Status 204 is how Azure says that it has no forecast
-            if (ex is not AzureApiException { StatusCode: HttpStatusCode.NoContent })
+            if (!IsNoForecast(ex))
                 ForecastError = ex;
 
             // The costs are still useful without a forecast, but do tell when it is missing for a temporary reason
@@ -939,6 +938,10 @@ public class AzureCostApiRetriever : ICostRetriever
 
         return items;
     }
+
+    /// <summary>Whether this is how Azure says that it has no forecast: status 204, or this code for a period in the past.</summary>
+    private static bool IsNoForecast(Exception exception) =>
+        exception is AzureApiException { StatusCode: HttpStatusCode.NoContent } or AzureApiException { Code: "CantForecastOnThePast" };
 
     /// <summary>
     /// Finds the columns by name, as their order is not documented. The costs can be in a column Cost or PreTaxCost.
