@@ -59,7 +59,7 @@ azure-cost diff --source-from 2026-10-01 --source-to 2026-10-31 --from 2026-11-0
 
 Names are case-sensitive, also in `--query` (JMESPath).
 
-- `accumulatedCost`: object with `totals` (`todaysCost`, `yesterdayCost`, `lastSevenDaysCost`, `lastThirtyDaysCost`, `totalCostInTimeframe`, `anchorDate`: the day the first four count back from, today (UTC) unless the period ended more than 29 days ago), `cost[]` and `forecastedCosts[]` (`Date`, `Cost`, `Currency`, `CostUsd`), `byServiceNames[]` (`ServiceName`), `ByLocation[]` (`Location`), `ByResourceGroup[]` (`ResourceGroup`), `subscription`, `query`.
+- `accumulatedCost`: object with `totals` (`todaysCost`, `yesterdayCost`, `lastSevenDaysCost`, `lastThirtyDaysCost`, `totalCostInTimeframe`, `anchorDate`: the day the first four count back from, today (UTC), or the last day with costs when the period has ended), `cost[]` and `forecastedCosts[]` (`Date`, `Cost`, `Currency`, `CostUsd`), `byServiceNames[]` (`ServiceName`), `ByLocation[]` (`Location`), `ByResourceGroup[]` (`ResourceGroup`), `subscription`, `query`.
 - `dailyCosts`: list of days with `Date`, `Dimension` and `Items[]` (`Name`, `Cost`, `Currency`, `CostUsd`).
 - `costByResource`: list with `ResourceId`, `ResourceType`, `ResourceGroupName`, `ServiceName`, `Meter`, `Tags`, `Cost`, `CostUSD`, `Currency`. There is a row per meter, so add them up per `ResourceId`.
 - `costByTag`: object with tag, then value, then a list of resources. Use `-o text` for the totals per value.
