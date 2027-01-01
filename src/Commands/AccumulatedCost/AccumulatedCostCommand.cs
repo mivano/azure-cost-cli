@@ -118,10 +118,22 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                 accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
                     breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
                 {
-                    Budgets = budgets, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate
+                    Budgets = budgets, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate,
+                    ForecastLacksUsd = forecastedCosts.Count > 0 && _costRetriever.ForecastLacksUsd
                 };
 
             });
+
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(accumulatedCost.Costs);
+
+        if (CommandHelpers.ShowsOnlyUsd(settings))
+        {
+            // The text output has no forecast
+            if (accumulatedCost.ForecastLacksUsd && settings.Output != OutputFormat.Text)
+                CommandHelpers.WarnForecastLacksUsd(settings.Input != null);
+            accumulatedCost = accumulatedCost.InUsd();
+        }
 
         // Write the output
         await _outputFormatters[settings.Output]

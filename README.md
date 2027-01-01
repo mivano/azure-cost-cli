@@ -69,7 +69,7 @@ The first command lists all commands. The second lists the options of one comman
 | `-e`, `--enrollment-account` | Use an enrollment account, together with `-b`. |
 | `-t`, `--timeframe`, `--from`, `--to` | The period, see [Timeframe](#timeframe). |
 | `-m`, `--metric` | `ActualCost` (default) or `AmortizedCost`. Amortized costs spread the purchase of reservations and savings plans over their term. |
-| `--useUSD` | Show US dollars instead of the billing currency. |
+| `--useUSD` | Show US dollars instead of the billing currency. Gives an error when Azure has no amounts in dollars. The JSON and CSV output keep the rows in the billing currency, with the dollars next to them. `detectAnomalies` is completely in dollars. |
 | `--filter` | Only the costs that match, see [Filter](#filter). |
 | `-o`, `--output` | The [output format](#output-formats). |
 | `--query` | A JMESPath expression for JSON output, see [Query](#query). |
@@ -372,7 +372,7 @@ azure-cost diff --compare-from old.json --compare-to new.json
 
 The files already contain the result of the query, so `-t`, `--from`, `--to`, `--filter` and `--metric` give an error here. Use them when you create the files.
 
-The tool warns on stderr when the two periods have different currencies.
+The tool warns on stderr when the two periods have different currencies. Use `--useUSD` to compare them in dollars.
 
 > In `diff -o json`, the amounts are changes: positive when the costs went up. New and removed items are included. `cost` only has days that are in both periods, so it is usually empty.
 
@@ -427,7 +427,7 @@ azure-cost threshold service-spike --percentage 50
 | `--fixed-amount` | The highest increase as an amount. For `weekly-average`, the highest average per day. |
 | `--fail-on-threshold` | Exit with code 1 when the threshold is exceeded. Without it, the exit code is 0. |
 
-`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure.
+`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure. With `--useUSD`, the same happens when Azure returns the forecast only in the billing currency.
 
 Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold.
 
@@ -501,6 +501,7 @@ Shortened to one item per list:
   "forecastedCosts": [
     { "Date": "2026-12-31", "Cost": 163.6808, "Currency": "EUR", "CostUsd": 191.5065 }
   ],
+  "forecastHasCostUsd": true,
   "byServiceNames": [
     { "ServiceName": "Virtual Machines", "Cost": 847.5451, "Currency": "EUR", "CostUsd": 991.6278 }
   ],
@@ -606,6 +607,7 @@ azure-cost costByTag --input resources.json --tag owner
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
 - "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, so they stay the same when you read the file later. For files of earlier versions, which do not have it, they count from the last day with costs.
+- With `--useUSD`, the forecast is left out for files from earlier versions, as these do not have it in dollars. A message on stderr tells you so.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.

@@ -20,7 +20,7 @@ public static class ListExtensions{
             ItemName: "Others",
             Cost: otherItems.Sum(item => item.Cost),
             CostUsd : otherItems.Sum(item => item.CostUsd),
-            Currency : topItems.First().Currency
+            Currency : sortedItems.First().Currency
         );
 
         topItems.Add(otherItem);

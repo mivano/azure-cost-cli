@@ -95,4 +95,7 @@ public record AccumulatedCostDetails(
 
     /// <summary>The date from which the totals were counted in the file that is read with --input. Null otherwise.</summary>
     public DateOnly? AnchorDate { get; init; }
+
+    /// <summary>Whether the amounts in US dollars of <see cref="ForecastedCosts"/> are missing.</summary>
+    public bool ForecastLacksUsd { get; init; }
 }

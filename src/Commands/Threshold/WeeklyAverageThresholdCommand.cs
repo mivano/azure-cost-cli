@@ -38,6 +38,9 @@ public class WeeklyAverageThresholdCommand : BaseThresholdCommand<ThresholdSetti
             settings.Debug, settings.GetScope, settings.Filter, settings.Metric,
             TimeframeType.Custom, sevenDaysAgo, today)).ToList();
 
+        if (settings.UseUSD)
+            UsdCosts.ThrowIfMissing(costs);
+
         var currency = settings.UseUSD ? "USD" : (costs.FirstOrDefault()?.Currency ?? "USD");
 
         var total = costs.Sum(c => settings.UseUSD ? c.CostUsd : c.Cost);
