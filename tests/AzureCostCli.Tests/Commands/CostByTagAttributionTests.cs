@@ -47,6 +47,9 @@ public class CostByTagAttributionTests
         {
             ["team-a"] = 10, ["team-b"] = 30, ["(untagged)"] = 5
         }, ignoreOrder: true);
+        var changed = team.GetProperty("team-b").EnumerateArray().ShouldHaveSingleItem();
+        changed.GetProperty("CostUSD").GetDouble().ShouldBe(60);
+        changed.GetProperty("Currency").GetString().ShouldBe("EUR");
     }
 
     [Fact]
@@ -155,8 +158,8 @@ public class CostByTagAttributionTests
     private static Mock<ICostRetriever> CreateMockRetriever(params CostResourceItem[] rows)
     {
         var retriever = new Mock<ICostRetriever>();
-        retriever.Setup(r => r.RetrieveCostForResources(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
-                It.IsAny<MetricType>(), false, It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
+        retriever.Setup(r => r.RetrieveCostRowsForTags(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(),
+                It.IsAny<MetricType>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
             .ReturnsAsync(rows);
         return retriever;
     }
@@ -202,22 +205,25 @@ public class CostByTagAttributionTests
         return JsonSerializer.Deserialize<JsonElement>(output.ToString());
     }
 
-    /// <summary>Answers cost queries with the given rows, in the column order of the requested grouping.</summary>
+    /// <summary>Answers the tag report's resource query with rows that have tags but no meter columns.</summary>
     private sealed class FakeCostApi(CostResourceItem[] items) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            var withMeters = body.Contains("MeterCategory");
+            using var query = JsonDocument.Parse(body);
+            var dataSet = query.RootElement.GetProperty("dataSet");
+            dataSet.GetProperty("include").EnumerateArray().Select(x => x.GetString()).ShouldContain("Tags");
+            var dimensions = dataSet.GetProperty("grouping").EnumerateArray().Select(x => x.GetProperty("name").GetString());
+            dimensions.ShouldNotContain(x => x == "MeterCategory" || x == "MeterSubcategory" || x == "Meter");
 
             var rows = items.Select(i =>
             {
-                object?[] meters = withMeters ? [i.ServiceName, i.ServiceTier, i.Meter] : [];
                 object?[] row =
                 [
                     i.Cost, i.CostUSD, i.ResourceId, i.ResourceType, i.ResourceLocation, i.ChargeType,
-                    i.ResourceGroupName, i.PublisherType, .. meters,
+                    i.ResourceGroupName, i.PublisherType,
                     i.Tags.Select(t => $"\"{t.Key}\":\"{t.Value}\""), i.Currency
                 ];
                 return row;

@@ -74,11 +74,14 @@ public class CommandLineTests
     {
         var retriever = new Mock<ICostRetriever>();
 
+        var subscription = Guid.NewGuid();
         var exitCode = await RunCostByTag(retriever,
-            "-s", Guid.NewGuid().ToString(), "--tag", "env", "--tag", "owner", "-o", "json", "--quiet");
+            "-s", subscription.ToString(), "--tag", "env", "--tag", "owner", "-o", "json", "--quiet");
 
         exitCode.ShouldBe(0);
-        retriever.Invocations.ShouldContain(i => i.Method.Name == nameof(ICostRetriever.RetrieveCostForResources));
+        retriever.Verify(r => r.RetrieveCostRowsForTags(false,
+            It.Is<Scope>(s => s.ScopePath == $"/subscriptions/{subscription}"), It.Is<string[]>(f => f.Length == 0),
+            MetricType.ActualCost, TimeframeType.BillingMonthToDate, It.IsAny<DateOnly>(), It.IsAny<DateOnly>()), Times.Once);
     }
 
     [Fact]

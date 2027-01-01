@@ -54,6 +54,12 @@ public interface ICostRetriever
         TimeframeType timeFrame, DateOnly from, DateOnly to);
     Task<IEnumerable<CostResourceItem>> RetrieveCostForResources(bool settingsDebug, Scope scope, string[] filter, MetricType metric,
         bool excludeMeterDetails,TimeframeType settingsTimeframe, DateOnly from, DateOnly to);
+
+    /// <summary>Returns the original tag sets so costs can be attributed before merging rows of the same resource.</summary>
+    Task<IEnumerable<CostResourceItem>> RetrieveCostRowsForTags(bool settingsDebug, Scope scope, string[] filter,
+        MetricType metric, TimeframeType timeFrame, DateOnly from, DateOnly to) =>
+        RetrieveCostForResources(settingsDebug, scope, filter, metric, excludeMeterDetails: false, timeFrame, from, to);
+
     Task<IEnumerable<BudgetItem>> RetrieveBudgets(bool settingsDebug, Scope scope);
 
     Task<IEnumerable<UsageDetails>> RetrieveUsageDetails(bool includeDebugOutput,
