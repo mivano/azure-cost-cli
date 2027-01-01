@@ -214,14 +214,15 @@ public override Task WriteAccumulatedDiffCost(DiffSettings settings, Accumulated
             })
         .ToList();
 
+    var forecastLacksUsd = accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd;
     var diffResult = new AccumulatedCostDetails(null, null,
-        costDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
-        forecastedCostsDiff.Where(a => IsChange(a.Cost)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        costDiff.Where(a => IsChange(a.Cost) || IsChange(a.CostUsd)).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
+        forecastedCostsDiff.Where(a => IsChange(a.Cost) || (!forecastLacksUsd && IsChange(a.CostUsd))).Select(x => new CostItem (x.Date, x.Cost, x.CostUsd, x.Currency)).ToList(),
         GetChanges(accumulatedCostSource.ByServiceNameCosts, accumulatedCostTarget.ByServiceNameCosts),
         GetChanges(accumulatedCostSource.ByLocationCosts, accumulatedCostTarget.ByLocationCosts),
         GetChanges(accumulatedCostSource.ByResourceGroupCosts, accumulatedCostTarget.ByResourceGroupCosts),
         null
-    ) { ForecastLacksUsd = accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd };
+    ) { ForecastLacksUsd = forecastLacksUsd };
 
     // The costs per day only contain days that are in both periods, so these do not add up to the total.
     double GetTotal(AccumulatedCostDetails details) => details.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);

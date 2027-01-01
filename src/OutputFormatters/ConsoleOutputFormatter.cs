@@ -97,7 +97,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             if (settings.Chart == CostChart.Treemap)
                 WriteTreemaps(settings, accumulatedCostDetails, currency ?? "USD");
             else
-                ConsoleCharts.WriteCumulative(settings, accumulatedCostDetails, currency ?? "USD");
+                ConsoleCharts.WriteCumulative(settings, accumulatedCostDetails, currency ?? "USD", DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime));
             return Task.CompletedTask;
         }
 

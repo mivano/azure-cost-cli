@@ -108,6 +108,9 @@ public class ChartWidgetTests
     [InlineData("2026-10-01", "2026-11-14", "Oct                      Nov")]
     [InlineData("2026-10-20", "2026-11-14", "Oct       Nov")]
     [InlineData("2026-10-25", "2026-11-14", "Oct  Nov")]
+    [InlineData("2026-09-28", "2026-10-03", "Sep/Oct")] // One week
+    [InlineData("2026-12-27", "2027-01-02", "Dec/Jan")]
+    [InlineData("2026-10-04", "2026-10-10", "Oct")]
     public void Calendar_NamesEveryMonth(string from, string to, string expected)
     {
         var chart = new CalendarHeatmap();
@@ -115,7 +118,9 @@ public class ChartWidgetTests
         for (var date = DateOnly.ParseExact(from, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); date <= last; date = date.AddDays(1))
             chart.Values[date] = 1;
 
-        Lines(chart)[0].Trim().ShouldBe(expected);
+        var lines = Lines(chart);
+        lines[0].Trim().ShouldBe(expected);
+        Enumerable.Range(1, 7).Sum(i => Numbers(lines[i]).Count).ShouldBe(chart.Values.Count);
     }
 
     [Fact]

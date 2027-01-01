@@ -114,14 +114,8 @@ public class CostSettings : LogCommandSettings, ICostSettings
 
     public override ValidationResult Validate()
     {
-        // The parser also accepts numbers, such as --chart 7, and would then silently use the default.
-        foreach (var property in GetType().GetProperties().Where(p => p.PropertyType.IsEnum))
-        {
-            var value = property.GetValue(this)!;
-            if (!Enum.IsDefined(property.PropertyType, value))
-                return ValidationResult.Error($"'{value}' is not a valid value for --{property.Name.ToLowerInvariant()}. " +
-                                              $"Use one of: {string.Join(", ", Enum.GetNames(property.PropertyType))}.");
-        }
+        var enumResult = ValidateEnums(this);
+        if (!enumResult.Successful) return enumResult;
 
         return FailIfOver.HasValue && !SupportsFailIfOver
             ? ValidationResult.Error("This command does not support --fail-if-over. Use it with accumulatedCost, dailyCosts, costByResource, costByTag or allocationCoverage. " +
@@ -129,6 +123,20 @@ public class CostSettings : LogCommandSettings, ICostSettings
             : HttpTimeout < 1
                 ? ValidationResult.Error("--httpTimeout must be at least 1 second.")
                 : ValidationResult.Success();
+    }
+
+    /// <summary>The parser also accepts numbers, such as --chart 7, and would then silently use the default or fail later.</summary>
+    internal static ValidationResult ValidateEnums(CommandSettings settings)
+    {
+        foreach (var property in settings.GetType().GetProperties().Where(p => p.PropertyType.IsEnum))
+        {
+            var value = property.GetValue(settings)!;
+            if (!Enum.IsDefined(property.PropertyType, value))
+                return ValidationResult.Error($"'{value}' is not a valid value for --{property.Name.ToLowerInvariant()}. " +
+                                              $"Use one of: {string.Join(", ", Enum.GetNames(property.PropertyType))}.");
+        }
+
+        return ValidationResult.Success();
     }
     
     /// <summary>

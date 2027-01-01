@@ -1213,7 +1213,7 @@ public class AzureCostApiRetriever : ICostRetriever
 
             double? currentSpendAmount = null;
             string currentSpendCurrency = null;
-            if (properties.TryGetProperty("currentSpend", out var currentSpend))
+            if (properties.TryGetProperty("currentSpend", out var currentSpend) && currentSpend.ValueKind == JsonValueKind.Object)
             {
                 currentSpendAmount = currentSpend.GetProperty("amount").GetDouble();
                 currentSpendCurrency = currentSpend.GetProperty("unit").GetString();
@@ -1221,14 +1221,14 @@ public class AzureCostApiRetriever : ICostRetriever
 
             double? forecastAmount = null;
             string forecastCurrency = null;
-            if (properties.TryGetProperty("forecastSpend", out var forecastSpend))
+            if (properties.TryGetProperty("forecastSpend", out var forecastSpend) && forecastSpend.ValueKind == JsonValueKind.Object)
             {
                 forecastAmount = forecastSpend.GetProperty("amount").GetDouble();
                 forecastCurrency = forecastSpend.GetProperty("unit").GetString();
             }
 
             List<Notification> notifications = [];
-            if (properties.TryGetProperty("notifications", out var notificationsElement))
+            if (properties.TryGetProperty("notifications", out var notificationsElement) && notificationsElement.ValueKind == JsonValueKind.Object)
             {
                 foreach (var notificationProperty in notificationsElement.EnumerateObject())
                 {
@@ -1236,19 +1236,14 @@ public class AzureCostApiRetriever : ICostRetriever
                     var operatorValue = notificationProperty.Value.GetProperty("operator").GetString();
                     var threshold = notificationProperty.Value.GetProperty("threshold").GetDouble();
 
-                    var contactEmails = notificationProperty.Value.GetProperty("contactEmails").EnumerateArray()
-                        .Select(x => x.GetString()).ToList();
-                    var contactRoles = notificationProperty.Value.GetProperty("contactRoles").EnumerateArray()
-                        .Select(x => x.GetString()).ToList();
-
-                    List<string> contactGroups = [];
-                    if (notificationProperty.Value.TryGetProperty("contactGroups", out var contactGroupsElement))
-                    {
-                        contactGroups = contactGroupsElement.EnumerateArray().Select(x => x.GetString()).ToList();
-                    }
+                    // Contacts that are not set can be absent or null.
+                    List<string> GetContacts(string name) =>
+                        notificationProperty.Value.TryGetProperty(name, out var contacts) && contacts.ValueKind == JsonValueKind.Array
+                            ? contacts.EnumerateArray().Select(x => x.GetString()).ToList()
+                            : [];
 
                     var notification = new Notification(notificationProperty.Name, enabled, operatorValue, threshold,
-                        contactEmails, contactRoles, contactGroups);
+                        GetContacts("contactEmails"), GetContacts("contactRoles"), GetContacts("contactGroups"));
 
                     notifications.Add(notification);
                 }

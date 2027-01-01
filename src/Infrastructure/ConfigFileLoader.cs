@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.WhatIf;
+using Spectre.Console.Cli;
 
 namespace AzureCostCli.Infrastructure;
 
@@ -108,6 +109,7 @@ public static class ConfigFileLoader
 
     /// <summary>
     /// Applies config-file defaults into WhatIfSettings. Same precedence rules as ApplyToSettings.
+    /// The timeframe is left out: what-if does not use it, and only has to know which one is on the command line to refuse it.
     /// </summary>
     public static void ApplyToWhatIfSettings(WhatIfSettings settings, ConfigFileValues config)
     {
@@ -116,9 +118,6 @@ public static class ConfigFileLoader
 
         if (settings.Output == OutputFormat.Console && config.Output.HasValue)
             settings.Output = config.Output.Value;
-
-        if (settings.Timeframe == TimeframeType.BillingMonthToDate && config.Timeframe.HasValue)
-            settings.Timeframe = config.Timeframe.Value;
 
         if (!settings.UseUSD && config.UseUSD.HasValue)
             settings.UseUSD = config.UseUSD.Value;
@@ -139,4 +138,19 @@ public class ConfigFileValues
     public bool? UseUSD { get; set; }
     public MetricType? Metric { get; set; }
     public int? OthersCutoff { get; set; }
+
+    /// <summary>
+    /// Removes the values of options that are on the command line, as those win. The settings do not tell this for an
+    /// option with its default value, such as <c>-o console</c>.
+    /// </summary>
+    internal void RemoveGivenOptions(CommandContext context)
+    {
+        bool IsGiven(params string[] options) => OfflineData.FindOption(context, options) != null;
+
+        if (IsGiven("-o", "--output")) Output = null;
+        if (IsGiven("-t", "--timeframe")) Timeframe = null;
+        if (IsGiven("--useUSD")) UseUSD = null;
+        if (IsGiven("-m", "--metric")) Metric = null;
+        if (IsGiven("--others-cutoff")) OthersCutoff = null;
+    }
 }

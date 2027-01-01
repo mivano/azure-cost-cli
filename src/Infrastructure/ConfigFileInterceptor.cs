@@ -15,6 +15,7 @@ public class ConfigFileInterceptor : ICommandInterceptor
     public void Intercept(CommandContext context, CommandSettings settings)
     {
         var config = ConfigFileLoader.Load();
+        config.RemoveGivenOptions(context);
 
         if (settings is CostSettings costSettings)
         {

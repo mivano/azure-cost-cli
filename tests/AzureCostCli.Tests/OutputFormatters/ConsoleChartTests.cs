@@ -223,14 +223,18 @@ public class ConsoleChartTests
     public async Task Cumulative_KnowsThatTheMonthStartedBeforeTheFirstCost() =>
         (await Cumulative([Budget(80)], s => s.Timeframe = TimeframeType.MonthToDate, firstDay: 3)).ShouldContain("Over budget");
 
-    private static Task<string> CumulativeCosts(IReadOnlyList<BudgetItem>? budgets, Action<AccumulatedCostSettings> change, params (DateOnly Date, double Cost)[] costs)
+    private static Task<string> CumulativeCosts(IReadOnlyList<BudgetItem>? budgets, Action<AccumulatedCostSettings> change, params (DateOnly Date, double Cost)[] costs) =>
+        CumulativeDetails(change, costs, details => details with { Budgets = budgets });
+
+    private static Task<string> CumulativeDetails(Action<AccumulatedCostSettings> change, (DateOnly Date, double Cost)[] costs,
+        Func<AccumulatedCostDetails, AccumulatedCostDetails> with, DateOnly? today = null)
     {
         var settings = new AccumulatedCostSettings { Subscription = Subscription, Chart = CostChart.Cumulative };
         change(settings);
         var details = new AccumulatedCostDetails(
             new Subscription("id", "", [], "sub", "tenant", "My subscription", "Enabled", new SubscriptionPolicies("", "", "")), null,
-            [.. costs.Select(c => new CostItem(c.Date, c.Cost, c.Cost, "EUR"))], [], [], [], [], null) { Budgets = budgets };
-        return Capture(f => f.WriteAccumulatedCost(settings, details));
+            [.. costs.Select(c => new CostItem(c.Date, c.Cost, c.Cost, "EUR"))], [], [], [], [], null);
+        return Capture(f => f.WriteAccumulatedCost(settings, with(details)), today);
     }
 
     [Fact]
@@ -255,6 +259,39 @@ public class ConsoleChartTests
     public async Task Cumulative_KnowsThatLastMonthIsComplete_WithoutCostsOnItsLastDay(string grain, TimeframeType timeframe, string expected) =>
         (await CumulativeCosts([Budget(150, grain)], s => s.Timeframe = timeframe,
             (new DateOnly(2026, 10, 1), 60), (new DateOnly(2026, 10, 29), 40))).ShouldContain(expected);
+
+    [Theory]
+    [InlineData("2026-10-31", null, TimeframeType.MonthToDate, false)]
+    [InlineData("2026-11-01", null, TimeframeType.Custom, true)]
+    [InlineData("2026-10-31", null, TimeframeType.Custom, false)]
+    // For a file, the day on which it was made counts.
+    [InlineData("2026-12-15", "2026-10-31", TimeframeType.MonthToDate, false)]
+    // The anchor date of a period that has ended is its last day with costs.
+    [InlineData("2026-12-15", "2026-10-31", TimeframeType.TheLastMonth, true)]
+    [InlineData("2026-12-15", "2026-10-31", TimeframeType.Custom, true)]
+    public async Task Cumulative_GivesNoVerdict_OnTheLastDayOfTheBudgetPeriod(string today, string? anchorDate, TimeframeType timeframe, bool isFinal)
+    {
+        static DateOnly Date(string date) => DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var output = await CumulativeDetails(s =>
+            {
+                (s.Timeframe, s.Input) = (timeframe, anchorDate == null ? null : "costs.json");
+                if (timeframe == TimeframeType.Custom)
+                    (s.From, s.To) = (new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
+            },
+            [(new DateOnly(2026, 10, 1), 60), (new DateOnly(2026, 10, 31), 40)],
+            details => details with { Budgets = [Budget(150)], AnchorDate = anchorDate == null ? null : Date(anchorDate) }, Date(today));
+
+        output.ShouldContain(isFinal
+            ? "Within budget: The total of 100.00 EUR is 50.00 EUR below My budget."
+            : "Below budget so far: The total of 100.00 EUR up to 31 Oct is 50.00 EUR below My budget, which runs until 31 Oct.");
+    }
+
+    [Fact]
+    public async Task Cumulative_NamesTheForecast_WhenThereIsNothingToDraw() =>
+        (await CumulativeDetails(_ => { }, [(new DateOnly(2026, 12, 1), -10)],
+            details => details with { Budgets = [], ForecastedCosts = [new CostItem(new DateOnly(2026, 12, 31), 5, 5, "EUR")] }))
+        .ShouldContain("nothing to draw. The forecast is -5.00 EUR.");
 
     [Fact]
     public async Task Cumulative_MentionsThatBudgetsUseActualCosts()
