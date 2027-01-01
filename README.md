@@ -191,7 +191,7 @@ azure-cost costByResource --exclude-meter-details --top 4
 
 ![Table of the four most expensive resources with type, location, resource group, tags and cost.](docs/screenshots/cost-by-resource.png)
 
-- Without `--exclude-meter-details`, there is a row per meter of each resource. With it, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period is left out. JSON has the most details.
+- Without `--exclude-meter-details`, there is a row per meter of each resource. With it, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
 - `--top 10` shows only the first 10 resources. `0` shows all (default).
 - `--sort` is `cost` (default, highest first), `cost-asc`, `name`, `resource-group`, `resource-type` or `location`.
 - Terminals that support links open the resource in the Azure portal when you click its name.

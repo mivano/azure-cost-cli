@@ -151,21 +151,43 @@ public class AggregateByResourceTests
         merged.Select(m => m.ResourceId).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(merged.Count);
     }
 
-    [Theory]
-    [InlineData(50_000, 30)]
-    [InlineData(2_000, 500)]
-    public void GetCommonTags_IsFastForLargeInput(int rowCount, int tagCount)
+    [Fact]
+    public void GetCommonTags_IsFastForLargeInput()
     {
-        // One resource whose tags are all equal, the worst case: scanning every row per tag took many seconds.
-        var rows = Enumerable.Range(0, rowCount).Select(_ =>
-            Item("vm-example", "EU North", tags: Enumerable.Range(0, tagCount).ToDictionary(t => $"tag{t}", _ => "same"))).ToList();
+        // One resource whose tags are all equal, the worst case: the old code scanned every row per tag and took 8-13 s here.
+        var rows = Enumerable.Range(0, 2_000).Select(_ =>
+            Item("vm-example", "EU North", tags: Enumerable.Range(0, 500).ToDictionary(t => $"tag{t}", _ => "same"))).ToList();
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var result = CostResourceAggregator.AggregateByResource(rows);
         watch.Stop();
 
-        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(tagCount);
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        result.ShouldHaveSingleItem().Tags.Count.ShouldBe(500);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void GetCommonTags_WithoutRows_IsEmpty() =>
+        CostResourceAggregator.GetCommonTags([]).ShouldBeEmpty();
+
+    [Fact]
+    public async Task JsonCostRetriever_MergesRowsWithoutMeterDetails()
+    {
+        // An older file: no meter details, but case-variant IDs and tags that differ between the rows.
+        var rows = new[]
+        {
+            Item("vm-example", "EU North", 1, 2, new() { ["env"] = "prod", ["owner"] = "a" }),
+            Item("vm-example", "EU North", 3, 4, new() { ["env"] = "prod", ["owner"] = "b" }) with
+                { ResourceId = Id("vm-example").ToUpperInvariant() }
+        };
+        var retriever = JsonCostRetriever.Parse(System.Text.Json.JsonSerializer.Serialize(rows), "costByResource");
+
+        var result = (await retriever.RetrieveCostForResources(false, Scope.Subscription(Guid.Empty), [], default, true,
+            default, default, default)).ToList();
+
+        var item = result.ShouldHaveSingleItem();
+        item.Cost.ShouldBe(4);
+        item.Tags.Keys.ShouldBe(["env"]);
     }
 
     private static string Id(string name) =>

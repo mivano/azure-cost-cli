@@ -35,10 +35,13 @@ public static class CostResourceAggregator
 
     /// <summary>
     /// Returns the tags that all rows share (keys and values compared without regard to case), with the key as on the first row.
-    /// Each row is indexed once, so the time is linear in the number of tags.
+    /// The time is linear in rows x tags.
     /// </summary>
     public static Dictionary<string, string> GetCommonTags(IReadOnlyList<CostResourceItem> rows)
     {
+        if (rows.Count == 0)
+            return [];
+
         // Tags are never null from the API; a file can still have null, which counts as no tags.
         var common = new Dictionary<string, string>(rows[0].Tags ?? []);
         foreach (var row in rows.Skip(1))
@@ -46,11 +49,19 @@ public static class CostResourceAggregator
             if (common.Count == 0)
                 break;
 
-            var lookup = ToLookup(row.Tags);
+            // Probe the exact key first; only a miss needs the case-insensitive lookup.
+            Dictionary<string, string>? lookup = null;
             foreach (var tag in common.ToList())
             {
-                if (!lookup.TryGetValue(tag.Key, out var value) ||
-                    !string.Equals(value, tag.Value, StringComparison.OrdinalIgnoreCase))
+                string? value = null;
+                var found = row.Tags != null && row.Tags.TryGetValue(tag.Key, out value);
+                if (!found)
+                {
+                    lookup ??= ToLookup(row.Tags);
+                    found = lookup.TryGetValue(tag.Key, out value);
+                }
+
+                if (!found || !string.Equals(value, tag.Value, StringComparison.OrdinalIgnoreCase))
                     common.Remove(tag.Key);
             }
         }
