@@ -70,6 +70,13 @@ public record AnomalyDetectionResult
     public string Message { get; init; }
     public double CostDifference { get; init; }
     public AnomalyType AnomalyType { get; init; }
+
+    /// <summary>The currency of the amounts.</summary>
+    public string? Currency { get; init; }
+
+    /// <summary>Whether the costs have several currencies, so that the output has to name them.</summary>
+    internal bool HasSeveralCurrencies { get; init; }
+
     public List<CostDailyItem> Data { get; set; }
 }
 

@@ -66,7 +66,7 @@ public class CostSettings : LogCommandSettings, ICostSettings
     public string Query { get; set; } = string.Empty;
     
     [CommandOption("--useUSD")]
-    [Description("Force the use of USD for the currency. Defaults to false to use the currency returned by the API.")]
+    [Description("Show US dollars instead of the billing currency. Also needed to add costs in different currencies. Ignored by budgets and regions.")]
     [DefaultValue(false)]
     public bool UseUSD { get; set; }
     

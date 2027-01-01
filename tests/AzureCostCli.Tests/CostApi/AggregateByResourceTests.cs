@@ -161,6 +161,25 @@ public class AggregateByResourceTests
     }
 
     [Fact]
+    public void GetCommonTags_UsesTheFirstKey_WhenKeysOnlyDifferInCase()
+    {
+        // costByTag also uses the first one
+        Dictionary<string, string> a = new() { ["Team"] = "a" }, ba = new() { ["team"] = "b", ["Team"] = "a" };
+
+        CostResourceAggregator.GetCommonTags([Item("vm", "EU North", tags: a), Item("vm", "EU North", tags: ba)]).ShouldBeEmpty();
+        CostResourceAggregator.GetCommonTags([Item("vm", "EU North", tags: ba)]).ShouldBe([new("team", "b")]);
+    }
+
+    [Fact]
+    public void Currencies_AreNotAdded()
+    {
+        var rows = CostResourceAggregator.AggregateByResource(
+            [Item("vm", "EU North", 1, 2), Item("vm", "EU North", 3, 3) with { Currency = "USD" }, Item("vm", "EU North", 5, 6)]);
+
+        rows.Select(r => (r.Cost, r.CostUSD)).ShouldBe([(6, 8), (3, 3)]);
+    }
+
+    [Fact]
     public void GetCommonTags_WithoutRows_IsEmpty() =>
         CostResourceAggregator.GetCommonTags([]).ShouldBeEmpty();
 

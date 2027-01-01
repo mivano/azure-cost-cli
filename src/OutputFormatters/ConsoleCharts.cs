@@ -291,7 +291,7 @@ internal static class ConsoleCharts
             var text = $"[bold {colorName}]{status}[/]  Spent [bold]{Format(spend, currency).EscapeMarkup()}[/] of " +
                        $"{Format(budget.Amount, currency).EscapeMarkup()} ({(spend / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
             if (budget.ForecastAmount is { } forecast)
-                text += $", forecast {Format(forecast, currency).EscapeMarkup()} ({(forecast / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
+                text += $", forecast {Format(forecast, budget.ForecastCurrency ?? currency).EscapeMarkup()} ({(forecast / budget.Amount).ToString("P1", CultureInfo.CurrentCulture)})";
 
             if (date is { } today && ChartData.GetBudgetPeriod(budget, today) is var (from, to))
             {

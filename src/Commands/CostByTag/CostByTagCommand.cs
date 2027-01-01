@@ -46,10 +46,11 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(resources);
 
-        if (CommandHelpers.ShowsOnlyUsd(settings))
-            resources = resources.InUsd();
+        var shown = resources.Where(r => settings.IncludeUntagged || settings.Tags.Any(tag => GetTagValue(r, tag) != null)).ToList();
+        if (CommandHelpers.ShowsTotals(settings))
+            shown = settings.UseUSD ? shown.InUsd() : shown.InCurrency(CommandHelpers.GetCurrencyOfTotal(shown, useUsd: false));
 
-        var byTags = GetResourcesByTag(resources, settings.IncludeUntagged, settings.Tags.ToArray());
+        var byTags = GetResourcesByTag(shown, settings.IncludeUntagged, settings.Tags.ToArray());
 
         // Write the output
         await _outputFormatters[settings.Output]
@@ -59,7 +60,6 @@ public class CostByTagCommand : AsyncCommand<CostByTagSettings>
             return 0;
 
         // Count every cost once, also when it is listed below more than one tag
-        var shown = resources.Where(r => settings.IncludeUntagged || settings.Tags.Any(tag => GetTagValue(r, tag) != null)).ToList();
         return CommandHelpers.CheckCostThreshold(shown.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost), settings.FailIfOver,
             CommandHelpers.GetCurrencyOfTotal(shown, settings.UseUSD));
     }

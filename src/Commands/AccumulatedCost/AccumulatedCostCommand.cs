@@ -125,7 +125,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
             });
 
         if (settings.UseUSD)
-            UsdCosts.ThrowIfMissing(accumulatedCost.Costs);
+            UsdCosts.ThrowIfMissing(accumulatedCost, withBreakdowns: settings.Output != OutputFormat.Csv);
 
         if (CommandHelpers.ShowsOnlyUsd(settings))
         {
@@ -133,6 +133,14 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
             if (accumulatedCost.ForecastLacksUsd && settings.Output != OutputFormat.Text)
                 CommandHelpers.WarnForecastLacksUsd(settings.Input != null);
             accumulatedCost = accumulatedCost.InUsd();
+        }
+        else if (!settings.UseUSD && settings.Output != OutputFormat.Csv) // The CSV output only has rows, without totals
+        {
+            // The JSON output only lists the forecast, and the text output does not have it.
+            var withForecast = settings.Output is OutputFormat.Console or OutputFormat.Markdown;
+            var currencyOfTotal = CommandHelpers.GetCurrencyOfTotal(accumulatedCost.AllRows(withForecast), useUsd: false);
+            if (CommandHelpers.ShowsTotals(settings))
+                accumulatedCost = accumulatedCost.InCurrency(currencyOfTotal);
         }
 
         // Write the output

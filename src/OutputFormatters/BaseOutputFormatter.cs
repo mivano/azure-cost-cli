@@ -44,6 +44,20 @@ public abstract class BaseOutputFormatter
         };
     }
 
+    /// <summary>The currency of a diff. One of the periods can be without costs.</summary>
+    protected static string GetCurrency(DiffSettings settings, AccumulatedCostDetails source, AccumulatedCostDetails target) =>
+        settings.UseUSD ? "USD" : source.AllRows(withForecast: false).Concat(target.AllRows(withForecast: false))
+            .Select(c => c.Currency).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "USD";
+
+    /// <summary>Sorts by the highest savings. Amounts in different currencies cannot be compared, so these come one after the other.</summary>
+    protected static IEnumerable<DevTestComparisonItem> SortBySavings(IEnumerable<DevTestComparisonItem> items) =>
+        items.OrderBy(i => i.Currency, StringComparer.OrdinalIgnoreCase).ThenByDescending(i => i.Savings ?? 0);
+
+    /// <summary>Returns the total costs for each currency. There are no amounts in dollars to add them all.</summary>
+    protected static IEnumerable<(string Currency, double Current, double DevTest)> GetTotals(IEnumerable<DevTestComparisonItem> items) =>
+        items.GroupBy(i => i.Currency, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.Key, g.Sum(i => i.CurrentCost), g.Sum(i => i.DevTestCost ?? 0)));
+
     public abstract Task WriteAccumulatedCost(AccumulatedCostSettings settings,AccumulatedCostDetails accumulatedCostDetails);
 
     public abstract Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,

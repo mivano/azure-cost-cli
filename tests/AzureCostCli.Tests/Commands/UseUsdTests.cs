@@ -104,7 +104,8 @@ public class UseUsdTests
     [InlineData("USD", "100", "true", true)]
     public async Task ForecastInAFile_IsOnlyShownWithRealDollars(string currency, string costUsd, string? marker, bool shown)
     {
-        var json = Accumulated($$"""[{"Date":"2024-01-02","Cost":100,"Currency":"{{currency}}","CostUsd":{{costUsd}}}]""", marker: marker);
+        var json = Accumulated($$"""[{"Date":"2024-01-02","Cost":100,"Currency":"{{currency}}","CostUsd":{{costUsd}}}]""",
+            costs: EurCosts.Replace("EUR", currency), marker: marker);
 
         var result = await Run(json, "accumulatedCost", "-o", "markdown", "--useUSD");
 
@@ -122,7 +123,7 @@ public class UseUsdTests
     [InlineData("110", null, true)]
     public async Task ForecastInJson_TellsWhetherItHasDollars(string costUsd, string? marker, bool hasDollars)
     {
-        var json = Accumulated($$"""[{"Date":"2024-01-02","Cost":100,"Currency":"EUR","CostUsd":{{costUsd}}}]""", marker: marker);
+        var json = Accumulated($$"""[{"Date":"2024-01-02","Cost":100,"Currency":"EUR","CostUsd":{{costUsd}}}]""", costs: EurCosts, marker: marker);
 
         // Twice, as the output is the input of the next run
         var first = await Run(json, "accumulatedCost", "-o", "json");
@@ -183,7 +184,7 @@ public class UseUsdTests
     {
         var services = """[{"ServiceName":"VM","Cost":2,"Currency":"EUR","CostUsd":3},{"ServiceName":"SQL","Cost":1,"Currency":"EUR","CostUsd":2}]""";
 
-        var result = await Run(Accumulated("[]", services), "accumulatedCost", "-o", output, "--others-cutoff", "1");
+        var result = await Run(Accumulated("[]", services, EurCosts), "accumulatedCost", "-o", output, "--others-cutoff", "1");
 
         result.ExitCode.ShouldBe(0);
         result.Output.ShouldContain("Others");
@@ -293,6 +294,18 @@ public class UseUsdTests
         result.Output.ShouldContain("+0.00 USD");
     }
 
+    [Theory]
+    [InlineData(0, 110)]
+    [InlineData(110, 0)] // would look like a spike
+    public async Task ServiceSpike_NeedsDollarsInBothPeriods(double current, double previous)
+    {
+        var requests = 0;
+        var azure = new FakeAzure((_, _) => FakeAzure.Rows([[100.0, requests++ == 0 ? current : previous, "VM", "EUR"]]));
+
+        await Should.ThrowAsync<InvalidOperationException>(() => CommandRunner.Run(azure.CreateRetriever(), ["threshold", "service-spike",
+            "--percentage", "20", "--from", "2024-01-01", "--to", "2024-01-31", "-s", FakeAzure.SubscriptionId.ToString(), "-o", "text", "--useUSD"]));
+    }
+
     // ---- diff ----
 
     [Fact]
@@ -340,7 +353,7 @@ public class UseUsdTests
     {
         var json = command[0] switch
         {
-            "accumulatedCost" => Accumulated("[]", costs: """[{"Date":"2024-01-01","Cost":100,"Currency":"EUR","CostUsd":0},{"Date":"2024-01-01","Cost":5,"Currency":"USD","CostUsd":5}]"""),
+            "accumulatedCost" => Accumulated("[]", costs: """[{"Date":"2024-01-01","Cost":100,"Currency":"EUR","CostUsd":0}]"""),
             "dailyCosts" or "detectAnomalies" => Daily.Replace("\"CostUsd\":99", "\"CostUsd\":0"),
             _ => $"[{Resource("vm1", 9000, 0, "JPY", "prod")}]"
         };
@@ -370,6 +383,8 @@ public class UseUsdTests
     }
 
     // ---- Helpers ----
+
+    private const string EurCosts = """[{"Date":"2024-01-01","Cost":200,"Currency":"EUR","CostUsd":220}]""";
 
     private static string Accumulated(string forecast, string services = "[]", string? costs = null, string? marker = null) => $$"""
         {"cost":{{costs ?? """

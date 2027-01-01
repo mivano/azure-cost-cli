@@ -38,6 +38,66 @@ public class CostAnalyzerTests
     private static CostDailyItem Item(DateOnly date, double cost, string name = "rg-app") =>
         new(date, name, cost, cost, "USD", null);
 
+    [Fact]
+    public void Currencies_AreAnalyzedSeparately()
+    {
+        // Added together, the costs are the same every day.
+        var items = Enumerable.Range(0, 8).SelectMany(i => new[]
+        {
+            Item(Today.AddDays(i - 7), 10 + i) with { Currency = "EUR" },
+            Item(Today.AddDays(i - 7), 90 - i)
+        }).ToList();
+
+        var result = CreateAnalyzer().AnalyzeCost(items).ShouldHaveSingleItem();
+
+        (result.AnomalyType, result.Currency).ShouldBe((AnomalyType.SteadyGrowth, "EUR"));
+        result.Message.ShouldBe("Steady cost increase over a week detected in EUR");
+        result.Data.ShouldAllBe(d => d.Currency == "EUR");
+    }
+
+    [Fact]
+    public void SameAnomaly_InSeveralCurrencies_IsReportedForEach()
+    {
+        var items = Enumerable.Range(0, 8).SelectMany(i => new[]
+        {
+            Item(Today.AddDays(i - 7), 10 + i) with { Currency = "EUR" },
+            Item(Today.AddDays(i - 7), 20 + i)
+        }).ToList();
+
+        CreateAnalyzer().AnalyzeCost(items).Select(a => a.Currency).ShouldBe(["EUR", "USD"]);
+    }
+
+    [Fact]
+    public void RowWithoutCosts_InAnotherCurrency_BelongsToTheSameSeries()
+    {
+        var result = CreateAnalyzer().AnalyzeCost(
+            [Item(Today.AddDays(-5), 0) with { Currency = "EUR" }, Item(Today.AddDays(-4), 10)]).First(a => a.AnomalyType == AnomalyType.NewCost);
+
+        (result.Currency, result.CostDifference).ShouldBe(("USD", 10));
+    }
+
+    [Fact]
+    public void Message_IsComplete_WhenTheCurrencyIsUnknown()
+    {
+        var items = Enumerable.Range(0, 8).Select(i => Item(Today.AddDays(i - 7), 10 + i) with { Currency = "" })
+            .Concat([Item(Today, 1, "a"), Item(Today, 1, "b") with { Currency = "EUR" }]).ToList();
+
+        CreateAnalyzer().AnalyzeCost(items).ShouldHaveSingleItem().Message.ShouldBe("Steady cost increase over a week detected");
+    }
+
+    [Fact]
+    public void Message_HasNoCurrency_WhenThereIsOne()
+    {
+        // The row without costs does not count
+        var items = Enumerable.Range(0, 8).Select(i => Item(Today.AddDays(i - 7), 10 + i))
+            .Append(Item(Today, 0, "free") with { Currency = "EUR" }).ToList();
+
+        var result = CreateAnalyzer().AnalyzeCost(items).ShouldHaveSingleItem();
+
+        result.Currency.ShouldBe("USD");
+        result.Message.ShouldBe("Steady cost increase over a week detected");
+    }
+
     private static List<CostDailyItem> BuildWeeklyPattern(int days, double weekdayCost, double weekendCost, DateOnly endDate)
     {
         var items = new List<CostDailyItem>(days);

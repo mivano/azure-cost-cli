@@ -638,24 +638,25 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             {
                 foreach (var a in anomaly.OrderBy(b => b.DetectionDate))
                 {
+                    var currency = a.HasSeveralCurrencies ? $" {a.Currency.EscapeMarkup()}" : "";
                     TreeNode subNode = null;
                     switch (anomaly.Key)
                     {
                         case AnomalyType.NewCost:
                             subNode = n.AddNode(new Markup(
-                                $":money_bag: [bold]New cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}[/]"));
+                                $":money_bag: [bold]New cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}{currency}[/]"));
                             break;
                         case AnomalyType.RemovedCost:
                             subNode = n.AddNode(new Markup(
-                                $":money_with_wings: [bold]Removed cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}[/]"));
+                                $":money_with_wings: [bold]Removed cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}{currency}[/]"));
                             break;
                         case AnomalyType.SteadyGrowth:
                             subNode = n.AddNode(new Markup(
-                                $":chart_increasing: [bold]Steady growth in cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}[/]"));
+                                $":chart_increasing: [bold]Steady growth in cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}{currency}[/]"));
                             break;
                         case AnomalyType.SignificantChange:
                             subNode = n.AddNode(new Markup(
-                                $":bar_chart: [bold]Significant change in cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}[/]"));
+                                $":bar_chart: [bold]Significant change in cost detected[/] on [dim]{a.DetectionDate}[/]: [red]{a.CostDifference:N2}{currency}[/]"));
                             break;
                     }
 
@@ -905,7 +906,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         table.AddColumn("Savings");
         table.AddColumn("Savings %");
 
-        foreach (var item in itemList.OrderByDescending(i => i.Savings ?? 0))
+        foreach (var item in SortBySavings(itemList))
         {
             var savingsMarkup = item.Savings.HasValue && item.Savings > 0
                 ? $"[green]{item.Savings:N2} {item.Currency}[/]"
@@ -933,17 +934,16 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 new Markup(savingsPctMarkup));
         }
 
-        var totalCurrent = itemList.Sum(i => i.CurrentCost);
-        var totalDevTest = itemList.Where(i => i.DevTestCost.HasValue).Sum(i => i.DevTestCost!.Value);
-        var totalSavings = totalCurrent - totalDevTest;
-        var currency = itemList.First().Currency;
-
         tree.AddNode(table);
-        tree.AddNode($"[bold]Total current cost:[/] {totalCurrent:N2} {currency}");
-        tree.AddNode($"[bold]Total DevTest cost:[/] {totalDevTest:N2} {currency}");
-        tree.AddNode(totalSavings > 0
-            ? $"[bold green]Total savings: {totalSavings:N2} {currency} ({totalSavings / totalCurrent * 100:N1}%)[/]"
-            : $"[bold red]Total savings: {totalSavings:N2} {currency}[/]");
+        foreach (var (currency, totalCurrent, totalDevTest) in GetTotals(itemList))
+        {
+            var totalSavings = totalCurrent - totalDevTest;
+            tree.AddNode($"[bold]Total current cost:[/] {totalCurrent:N2} {currency}");
+            tree.AddNode($"[bold]Total DevTest cost:[/] {totalDevTest:N2} {currency}");
+            tree.AddNode(totalSavings > 0
+                ? $"[bold green]Total savings: {totalSavings:N2} {currency} ({totalSavings / totalCurrent * 100:N1}%)[/]"
+                : $"[bold red]Total savings: {totalSavings:N2} {currency}[/]");
+        }
 
         AnsiConsole.Write(tree);
 
@@ -964,20 +964,27 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             rootTable.AddColumn("").Expand();
             
             // Create header info
-            var sourceRange = $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}";
-            var targetRange = $"{accumulatedCostTarget.Costs.Min(a => a.Date)} to {accumulatedCostTarget.Costs.Max(a => a.Date)}";
+            var sourceRange = accumulatedCostSource.Costs.Any()
+                ? $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}"
+                : "N/A";
+            var targetRange = accumulatedCostTarget.Costs.Any()
+                ? $"{accumulatedCostTarget.Costs.Min(a => a.Date)} to {accumulatedCostTarget.Costs.Max(a => a.Date)}"
+                : "N/A";
             
             // Set the header
             var headerInfo = $"[bold]Azure Cost Diff[/]\nSource: ([green]{sourceRange}[/])\nTarget: ([green]{targetRange}[/])";
             rootTable.Title = new TableTitle(headerInfo);
             
+            var currency = GetCurrency(settings, accumulatedCostSource, accumulatedCostTarget);
+
             // Compare costs by service names
             var serviceTable = CreateComparisonTable("By Service Name");
             CompareItems(
                 accumulatedCostSource.ByServiceNameCosts.ToList(), 
                 accumulatedCostTarget.ByServiceNameCosts.ToList(), 
                 serviceTable, 
-                settings.UseUSD);
+                settings.UseUSD,
+                currency);
             
             // Compare costs by location
             var locationTable = CreateComparisonTable("By Location");
@@ -985,7 +992,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 accumulatedCostSource.ByLocationCosts.ToList(), 
                 accumulatedCostTarget.ByLocationCosts.ToList(), 
                 locationTable, 
-                settings.UseUSD);
+                settings.UseUSD,
+                currency);
             
             // Compare costs by resource group
             var resourceGroupTable = CreateComparisonTable("By Resource Group");
@@ -993,13 +1001,13 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                 accumulatedCostSource.ByResourceGroupCosts.ToList(), 
                 accumulatedCostTarget.ByResourceGroupCosts.ToList(), 
                 resourceGroupTable, 
-                settings.UseUSD);
+                settings.UseUSD,
+                currency);
             
             // Calculate totals
             var totalSource = accumulatedCostSource.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
             var totalTarget = accumulatedCostTarget.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
             var totalDiff = totalTarget - totalSource;
-            var currency = settings.UseUSD ? "USD" : accumulatedCostSource.Costs.FirstOrDefault()?.Currency ?? "USD";
             
             // Create panels for each table
             var panel1 = new Panel(serviceTable)
@@ -1057,7 +1065,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         List<CostNamedItem> sourceItems, 
         List<CostNamedItem> targetItems, 
         Table table, 
-        bool useUSD)
+        bool useUSD,
+        string currency)
     {
         var allItems = sourceItems.Select(a => a.ItemName)
             .Union(targetItems.Select(a => a.ItemName))
@@ -1070,7 +1079,6 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
         
         var totalSource = 0.0;
         var totalTarget = 0.0;
-        var currency = useUSD ? "USD" : sourceItems.FirstOrDefault()?.Currency ?? "USD";
         
         foreach (var item in allItems)
         {

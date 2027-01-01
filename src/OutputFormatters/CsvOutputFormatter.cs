@@ -100,7 +100,9 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteAnomalyDetectionResults(DetectAnomalySettings settings,
         List<AnomalyDetectionResult> anomalies)
     {
-        return ExportToCsv(settings, anomalies);
+        // Without the currency, as another column can break the import of the file. The message has it when there are several.
+        return ExportToCsv(settings, anomalies.Select(a =>
+            new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data }));
     }
 
     public override Task WriteRegions(RegionsSettings settings, IReadOnlyCollection<AzureRegion> regions)

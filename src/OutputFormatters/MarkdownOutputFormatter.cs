@@ -427,16 +427,8 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         AccumulatedCostDetails accumulatedCostTarget)
     {
         var culture = CultureInfo.GetCultureInfo("en-US");
-        var currency = "USD";
-        if (!settings.UseUSD)
-        {
-            var firstCost = accumulatedCostSource.Costs.FirstOrDefault();
-            if (firstCost != null && !string.IsNullOrEmpty(firstCost.Currency))
-            {
-                currency = firstCost.Currency;
-            }
-        }
-        
+        var currency = GetCurrency(settings, accumulatedCostSource, accumulatedCostTarget);
+
         // Create header info
         var sourceRange = accumulatedCostSource.Costs.Any()
             ? $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}"
@@ -620,7 +612,7 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
         Console.WriteLine("|Resource|Resource Group|Meter|Region|Quantity|Current Cost|DevTest Cost|Savings|Savings %|");
         Console.WriteLine("|---|---|---|---|---:|---:|---:|---:|---:|");
 
-        foreach (var item in itemList.OrderByDescending(i => i.Savings ?? 0))
+        foreach (var item in SortBySavings(itemList))
         {
             var devTestCost = item.DevTestCost.HasValue ? $"{item.DevTestCost:N2} {item.Currency}" : "N/A";
             var savings = item.Savings.HasValue ? $"{item.Savings:N2} {item.Currency}" : "N/A";
@@ -629,15 +621,14 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
             Console.WriteLine($"|{item.ResourceName}|{item.ResourceGroup}|{item.MeterName}|{item.Region}|{item.Quantity:N2}|{item.CurrentCost:N2} {item.Currency}|{devTestCost}|{savings}|{savingsPct}|");
         }
 
-        var totalCurrent = itemList.Sum(i => i.CurrentCost);
-        var totalDevTest = itemList.Where(i => i.DevTestCost.HasValue).Sum(i => i.DevTestCost!.Value);
-        var totalSavings = totalCurrent - totalDevTest;
-        var currency = itemList.First().Currency;
-
-        Console.WriteLine();
-        Console.WriteLine($"**Total Current Cost:** {totalCurrent:N2} {currency}  ");
-        Console.WriteLine($"**Total DevTest Cost:** {totalDevTest:N2} {currency}  ");
-        Console.WriteLine($"**Total Savings:** {totalSavings:N2} {currency} ({(totalCurrent > 0 ? totalSavings / totalCurrent * 100 : 0):N1}%)");
+        foreach (var (currency, totalCurrent, totalDevTest) in GetTotals(itemList))
+        {
+            var totalSavings = totalCurrent - totalDevTest;
+            Console.WriteLine();
+            Console.WriteLine($"**Total Current Cost:** {totalCurrent:N2} {currency}  ");
+            Console.WriteLine($"**Total DevTest Cost:** {totalDevTest:N2} {currency}  ");
+            Console.WriteLine($"**Total Savings:** {totalSavings:N2} {currency} ({(totalCurrent > 0 ? totalSavings / totalCurrent * 100 : 0):N1}%)");
+        }
 
         return Task.CompletedTask;
     }

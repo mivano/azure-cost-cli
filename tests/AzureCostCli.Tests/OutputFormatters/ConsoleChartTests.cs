@@ -373,6 +373,17 @@ public class ConsoleChartTests
     }
 
     [Fact]
+    public async Task Budgets_Gauge_ShowsTheForecastInItsOwnCurrency()
+    {
+        var settings = new BudgetsSettings { Subscription = Subscription, Chart = BudgetChart.Gauge };
+
+        var output = await Capture(f => f.WriteBudgets(settings, [Budget(1000, spend: 600, forecast: 900) with { ForecastCurrency = "USD" }]));
+
+        output.ShouldContain("Spent 600.00 EUR of 1,000.00 EUR");
+        output.ShouldContain("forecast 900.00 USD");
+    }
+
+    [Fact]
     public async Task Budgets_Gauge_HasNoPace_ForAFile()
     {
         // The file can be saved on any earlier day, so the place of today in the period says nothing about its spending.

@@ -46,10 +46,10 @@ public class DevTestWhatIfCommand : AsyncCommand<WhatIfSettings>
                     settings.GetFromDate(),
                     settings.GetToDate());
 
-                // Group by resource ID + meterId, summing quantity and cost
+                // Group by resource ID + meterId + currency, summing quantity and cost
                 resources = resources
                     .Where(a => a.properties is { consumedService: "Microsoft.Compute", meterDetails.meterCategory: "Virtual Machines" })
-                    .GroupBy(a => new { a.properties.resourceId, a.properties.meterId })
+                    .GroupBy(a => (a.properties.resourceId?.ToUpperInvariant(), a.properties.meterId, a.properties.billingCurrency?.ToUpperInvariant()))
                     .Select(a =>
                     {
                         var first = a.First();

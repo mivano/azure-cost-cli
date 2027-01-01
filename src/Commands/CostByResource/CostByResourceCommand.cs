@@ -37,31 +37,44 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
 
         await AnsiConsoleExt.StatusAsync(settings.Quiet, "Fetching cost data for resources...", async ctx =>
             {
-                resources = await _costRetriever.RetrieveCostForResources(
-                    settings.Debug,
-                    settings.GetScope, settings.Filter,
-                    settings.Metric,
-                    settings.ExcludeMeterDetails,
-                    settings.Timeframe,
-                    settings.GetFromDate(),
-                    settings.GetToDate());
+                // Without meter details, get the rows before they are merged per resource, as the checks below need them.
+                resources = settings.ExcludeMeterDetails
+                    ? await _costRetriever.RetrieveCostRowsForTags(settings.Debug, settings.GetScope, settings.Filter,
+                        settings.Metric, settings.Timeframe, settings.GetFromDate(), settings.GetToDate())
+                    : await _costRetriever.RetrieveCostForResources(settings.Debug, settings.GetScope, settings.Filter,
+                        settings.Metric, excludeMeterDetails: false, settings.Timeframe, settings.GetFromDate(), settings.GetToDate());
             });
 
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(resources);
 
-        if (CommandHelpers.ShowsOnlyUsd(settings))
-            resources = resources.InUsd();
+        if (CommandHelpers.ShowsTotals(settings))
+        {
+            resources = settings.UseUSD
+                ? resources.InUsd()
+                : resources.InCurrency(CommandHelpers.GetCurrencyOfTotal(resources, useUsd: false));
+        }
+        else if (settings.Top > 0)
+        {
+            // Fails when there is no single ranking.
+            CommandHelpers.GetCurrencyOfTotal(resources, settings.UseUSD);
+        }
 
-        // Sort resources (use USD cost when UseUSD is set so ordering matches displayed amounts)
+        if (settings.ExcludeMeterDetails)
+            resources = CostResourceAggregator.AggregateByResource(resources);
+
+        // Sort resources (use USD cost when UseUSD is set so ordering matches displayed amounts).
+        // Amounts in different currencies cannot be compared, so the JSON and CSV output have the currencies one after the other.
+        var perCurrency = !settings.UseUSD && CommandHelpers.HasSeveralCurrencies(resources);
+        var byCurrency = resources.OrderBy(r => perCurrency ? r.Currency : null, StringComparer.OrdinalIgnoreCase);
         resources = settings.Sort.ToLowerInvariant() switch
         {
-            "cost-asc" => resources.OrderBy(r => settings.UseUSD ? r.CostUSD : r.Cost),
+            "cost-asc" => byCurrency.ThenBy(r => settings.UseUSD ? r.CostUSD : r.Cost),
             "name" => resources.OrderBy(r => r.ResourceId),
             "resource-group" => resources.OrderBy(r => r.ResourceGroupName),
             "resource-type" => resources.OrderBy(r => r.ResourceType),
             "location" => resources.OrderBy(r => r.ResourceLocation),
-            _ => resources.OrderByDescending(r => settings.UseUSD ? r.CostUSD : r.Cost) // "cost" and default
+            _ => byCurrency.ThenByDescending(r => settings.UseUSD ? r.CostUSD : r.Cost) // "cost" and default
         };
 
         // Materialize to get total count/cost before truncating
@@ -74,7 +87,7 @@ public class CostByResourceCommand : AsyncCommand<CostByResourceSettings>
             .Select(g => g.Sum(r => settings.UseUSD ? r.CostUSD : r.Cost))
             .ToList();
         var totals = new ResourceTotals(perResource.Count(c => c > 0), perResource.Where(c => c > 0).Sum(), perResource.Where(c => c < 0).Sum());
-        var currency = settings.UseUSD ? "USD" : allResources.FirstOrDefault()?.Currency ?? "USD";
+        var currency = settings.UseUSD ? "USD" : allResources.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.Currency))?.Currency ?? "USD";
 
         // Apply top filter at the resource level so that all meter-detail rows
         // for a selected resource are kept in the output.

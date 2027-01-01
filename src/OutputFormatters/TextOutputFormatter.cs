@@ -273,35 +273,7 @@ public class TextOutputFormatter : BaseOutputFormatter
     {
         var culture = CultureInfo.CurrentCulture;
 
-        string GetPreferredCurrency()
-        {
-            var currencySources = new[]
-            {
-                accumulatedCostSource.Costs.Select(a => a.Currency),
-                accumulatedCostTarget.Costs.Select(a => a.Currency),
-                accumulatedCostSource.ByServiceNameCosts.Select(a => a.Currency),
-                accumulatedCostTarget.ByServiceNameCosts.Select(a => a.Currency),
-                accumulatedCostSource.ByLocationCosts.Select(a => a.Currency),
-                accumulatedCostTarget.ByLocationCosts.Select(a => a.Currency),
-                accumulatedCostSource.ByResourceGroupCosts.Select(a => a.Currency),
-                accumulatedCostTarget.ByResourceGroupCosts.Select(a => a.Currency)
-            };
-
-            foreach (var currencySource in currencySources)
-            {
-                foreach (var candidateCurrency in currencySource)
-                {
-                    if (!string.IsNullOrWhiteSpace(candidateCurrency))
-                    {
-                        return candidateCurrency;
-                    }
-                }
-            }
-
-            return "USD";
-        }
-
-        var currency = settings.UseUSD ? "USD" : GetPreferredCurrency();
+        var currency = GetCurrency(settings, accumulatedCostSource, accumulatedCostTarget);
 
         var sourceRange = accumulatedCostSource.Costs.Any()
             ? $"{accumulatedCostSource.Costs.Min(a => a.Date)} to {accumulatedCostSource.Costs.Max(a => a.Date)}"
@@ -439,7 +411,7 @@ public class TextOutputFormatter : BaseOutputFormatter
         Console.WriteLine("DevTest Pricing Comparison");
         Console.WriteLine(new string('=', 60));
 
-        foreach (var item in itemList.OrderByDescending(i => i.Savings ?? 0))
+        foreach (var item in SortBySavings(itemList))
         {
             Console.WriteLine($"Resource: {item.ResourceName} ({item.ResourceGroup})");
             Console.WriteLine($"  Meter: {item.MeterName} | Region: {item.Region}");
@@ -450,13 +422,13 @@ public class TextOutputFormatter : BaseOutputFormatter
             Console.WriteLine();
         }
 
-        var totalCurrent = itemList.Sum(i => i.CurrentCost);
-        var totalDevTest = itemList.Where(i => i.DevTestCost.HasValue).Sum(i => i.DevTestCost!.Value);
-        var totalSavings = totalCurrent - totalDevTest;
-        var currency = itemList.First().Currency;
-        Console.WriteLine($"Total Current Cost: {totalCurrent:N2} {currency}");
-        Console.WriteLine($"Total DevTest Cost: {totalDevTest:N2} {currency}");
-        Console.WriteLine($"Total Savings: {totalSavings:N2} {currency} ({(totalCurrent > 0 ? totalSavings / totalCurrent * 100 : 0):N1}%)");
+        foreach (var (currency, totalCurrent, totalDevTest) in GetTotals(itemList))
+        {
+            var totalSavings = totalCurrent - totalDevTest;
+            Console.WriteLine($"Total Current Cost: {totalCurrent:N2} {currency}");
+            Console.WriteLine($"Total DevTest Cost: {totalDevTest:N2} {currency}");
+            Console.WriteLine($"Total Savings: {totalSavings:N2} {currency} ({(totalCurrent > 0 ? totalSavings / totalCurrent * 100 : 0):N1}%)");
+        }
 
         return Task.CompletedTask;
     }

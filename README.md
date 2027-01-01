@@ -69,7 +69,7 @@ The first command lists all commands. The second lists the options of one comman
 | `-e`, `--enrollment-account` | Use an enrollment account, together with `-b`. |
 | `-t`, `--timeframe`, `--from`, `--to` | The period, see [Timeframe](#timeframe). |
 | `-m`, `--metric` | `ActualCost` (default) or `AmortizedCost`. Amortized costs spread the purchase of reservations and savings plans over their term. |
-| `--useUSD` | Show US dollars instead of the billing currency. Gives an error when Azure has no amounts in dollars. The JSON and CSV output keep the rows in the billing currency, with the dollars next to them. `detectAnomalies` is completely in dollars. |
+| `--useUSD` | Show US dollars instead of the billing currency. Gives an error when Azure has no amounts in dollars. The JSON and CSV output keep the rows in the billing currency, with the dollars next to them. `detectAnomalies` is completely in dollars. Also use it for [costs in different currencies](#different-currencies). `budgets` and `what-if` always show the billing currency. |
 | `--filter` | Only the costs that match, see [Filter](#filter). |
 | `-o`, `--output` | The [output format](#output-formats). |
 | `--query` | A JMESPath expression for JSON output, see [Query](#query). |
@@ -199,7 +199,7 @@ azure-cost costByResource --exclude-meter-details --top 4
 
 ![Table of the four most expensive resources with type, location, resource group, tags and cost.](docs/screenshots/cost-by-resource.png)
 
-- Without `--exclude-meter-details`, there is a row per meter of each resource. The `console` and `text` output show each resource once, with its total and its meters below it. With `--exclude-meter-details`, each resource is listed once (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
+- Without `--exclude-meter-details`, there is a row per meter of each resource. The `console` and `text` output show each resource once, with its total and its meters below it. With `--exclude-meter-details`, each resource is listed once for each currency (resource IDs are compared without regard to case), its costs are summed and its locations are combined. Only the tags that are the same on all rows of the resource are shown, so a tag that changed during the period, or is missing on any one row, is left out. JSON has the most details.
 - `--top 10` shows only the first 10 resources. `0` shows all (default).
 - `--sort` is `cost` (default, highest first), `cost-asc`, `name`, `resource-group`, `resource-type` or `location`.
 - Terminals that support links open the resource in the Azure portal when you click its name. With `--input` and a file from Azure Government or Azure China, add the same `--costApiBaseAddress` as when you made the file, as the file does not contain it.
@@ -322,7 +322,7 @@ It finds:
 
 ![Table of anomalies, each with a small trend line and a message.](docs/screenshots/detect-anomalies-sparkline.png)
 
-> The text in `Message` can change between versions. In JSON and CSV, use the other fields. `AnomalyType` in JSON is a number: 0 new, 1 removed, 2 significant change, 3 steady growth.
+> The text in `Message` can change between versions. In JSON and CSV, use the other fields. `AnomalyType` in JSON is a number: 0 new, 1 removed, 2 significant change, 3 steady growth. `Currency` in JSON is the currency of `CostDifference`.
 
 ### Budgets
 
@@ -611,10 +611,30 @@ azure-cost costByTag --input resources.json --tag owner
 - Do not use `--query`, `--top` or `--exclude-meter-details` for a file that you want to use again, as they leave out data.
 - To see the budget in `--chart cumulative` later, also add `--chart cumulative` when you create the file.
 - "Today", "Yesterday", "Last 7 days" and "Last 30 days" count from `totals.anchorDate` in the file, so they stay the same when you read the file later. For files of earlier versions, which do not have it, they count from the last day with costs.
+- `accumulatedCost -o json` gives an error when there are [costs in different currencies](#different-currencies). Add `--useUSD`, also when you read the file.
 - With `--useUSD`, the forecast is left out for files from earlier versions, as these do not have it in dollars. A message on stderr tells you so.
 - The `threshold` commands do not support `--input`. To check a total, use `accumulatedCost --input costs.json --fail-if-over 500`.
 
 > The files contain subscription IDs and names, and names of resources. The output of `budgets` also contains the e-mail addresses that get the notifications. Take care where you store them.
+
+## Different currencies
+
+A billing account or a saved file can have costs in more than one currency. The tool never adds or compares these, so output that needs a total or a ranking gives an error (exit code -1) and writes nothing to stdout:
+
+```text
+Error: The costs are in different currencies (EUR, USD) and cannot be added. Use --useUSD to show them in US dollars.
+```
+
+| Output | Costs in different currencies |
+|--------|-------------------------------|
+| Console, text and Markdown of `accumulatedCost`, `dailyCosts`, `costByResource` and `costByTag` | Error |
+| JSON of `accumulatedCost`, which has totals | Error |
+| JSON and CSV of `dailyCosts`, `costByResource` and `costByTag`, and CSV of `accumulatedCost` | A row per currency. `costByResource` gives an error with `--top`. |
+| `diff`, `threshold`, `allocationCoverage` and `--fail-if-over` | Error |
+| `detectAnomalies` | Looks at each currency separately, and names it |
+| `what-if devtest` | A total per currency |
+
+With `--useUSD`, all commands that show costs work, as Azure also returns the amounts in dollars. Rows without costs do not count as another currency.
 
 ## Incomplete days
 
@@ -641,7 +661,7 @@ azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
 Cost threshold exceeded: 3,986.66 EUR > 500.00 EUR
 ```
 
-Costs in different currencies cannot be added. The output is still written, but then the tool gives an error (exit code -1), and not 0 or 1. Use `--useUSD` to check the total in dollars.
+[Costs in different currencies](#different-currencies) cannot be added, so the tool gives an error (exit code -1), and not 0 or 1. Use `--useUSD` to check the total in dollars. Lists in JSON and CSV are still written before the error.
 
 To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`. To check tag coverage, use [`allocationCoverage`](#allocation-coverage) with `--min-coverage` and `--fail-on-threshold`.
 
