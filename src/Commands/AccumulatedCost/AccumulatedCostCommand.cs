@@ -118,7 +118,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                 accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
                     breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
                 {
-                    Budgets = budgets, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate,
+                    Budgets = budgets, BreakdownRows = breakdown.Rows, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate,
                     ForecastLacksUsd = forecastedCosts.Count > 0 && _costRetriever.ForecastLacksUsd
                 };
 
@@ -172,6 +172,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
         return details with
         {
             ForecastedCosts = hasForecast ? details.ForecastedCosts.Where(c => c.Date > lastDate).ToList() : [],
+            BreakdownRows = hasBreakdowns ? details.BreakdownRows : [],
             ByServiceNameCosts = hasBreakdowns ? details.ByServiceNameCosts : [],
             ByLocationCosts = hasBreakdowns ? details.ByLocationCosts : [],
             ByResourceGroupCosts = hasBreakdowns && (isJson || scope.IsSubscriptionBased) ? details.ByResourceGroupCosts : [],

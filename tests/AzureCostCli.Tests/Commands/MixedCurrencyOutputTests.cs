@@ -495,6 +495,62 @@ public class MixedCurrencyOutputTests
         result.Output.Split('\n')[0].TrimEnd('\r').ShouldBe("Name,DetectionDate,Message,CostDifference,AnomalyType");
     }
 
+    [Fact]
+    public async Task DetectAnomalies_Csv_HasTheCurrency_WhenThereAreSeveral()
+    {
+        var days = Enumerable.Range(1, 7).Select(day => new
+        {
+            Date = $"2024-01-0{day}", Dimension = "ServiceName",
+            Items = new[] { new { Name = "VM", Cost = 10 + day, Currency = "EUR", CostUsd = 10 }, new { Name = "VM", Cost = 20 + day, Currency = "USD", CostUsd = 10 } }
+        });
+
+        var lines = (await Run(JsonSerializer.Serialize(days), "detectAnomalies", "-o", "csv", "--recent-activity-days", "100000"))
+            .Output.ReplaceLineEndings("\n").Trim().Split('\n');
+
+        lines[0].ShouldBe("Name,DetectionDate,Message,CostDifference,AnomalyType,Currency");
+        lines.Skip(1).Select(l => l.Split(',')[^1]).ShouldBe(["EUR", "USD"]);
+    }
+
+    [Theory]
+    [InlineData("console")]
+    [InlineData("text")]
+    [InlineData("markdown")]
+    [InlineData("csv")]
+    public async Task DetectAnomalies_WorksWithoutACurrency_NextToOthers(string output)
+    {
+        var days = Enumerable.Range(1, 7).Select(day => new
+        {
+            Date = $"2024-01-0{day}", Dimension = "ServiceName",
+            Items = new[]
+            {
+                new { Name = "Unknown", Cost = 10 + day, Currency = (string?)null, CostUsd = 10 },
+                new { Name = "VM", Cost = 50, Currency = (string?)"EUR", CostUsd = 10 }, new { Name = "Disk", Cost = 50, Currency = (string?)"USD", CostUsd = 10 }
+            }
+        });
+
+        foreach (var chart in new[] { "bars", "sparkline" })
+        {
+            var result = await Run(JsonSerializer.Serialize(days), "detectAnomalies", "-o", output, "--chart", chart, "--recent-activity-days", "100000");
+
+            result.ExitCode.ShouldBe(0);
+            result.Output.ShouldContain("Unknown");
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "EUR")]
+    [InlineData(5, "")] // the currency of these costs is unknown
+    public void CostsWithoutCurrency_OnlyGetOne_WhenTheyAreZero(double cost, string expected)
+    {
+        var date = new DateOnly(2024, 1, 1);
+
+        new CostItem[] { new(date, cost, cost, ""), new(date.AddDays(1), 5, 6, "EUR") }.InCurrency("EUR")[0].Currency.ShouldBe(expected);
+        new CostNamedItem[] { new("a", cost, cost, ""), new("b", 5, 6, "EUR") }.InCurrency("EUR")[0].Currency.ShouldBe(expected);
+        new CostDailyItem[] { new(date, "a", cost, cost, "", null), new(date.AddDays(1), "a", 5, 6, "EUR", null) }.InCurrency("EUR")[0].Currency.ShouldBe(expected);
+        var resource = new CostResourceItem(cost, cost, "a", "", "", "", "", "", "", "", "", [], "");
+        new[] { resource, resource with { Cost = 5, ResourceId = "b", Currency = "EUR" } }.InCurrency("EUR")[0].Currency.ShouldBe(expected);
+    }
+
     // ---- what-if ----
 
     [Fact]

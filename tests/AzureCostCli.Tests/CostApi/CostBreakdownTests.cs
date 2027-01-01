@@ -135,6 +135,35 @@ public class CostBreakdownTests
     }
 
     [Theory]
+    [InlineData(OutputFormat.Json, true)]
+    [InlineData(OutputFormat.Csv, false)] // has no breakdown
+    public async Task MissingDollars_AreFound_BeforeTheBreakdownIsAddedUp(OutputFormat output, bool isError)
+    {
+        // Every service, location and resource group has dollars.
+        object?[][] rows = [[10.0, 11.0, "Storage", "EU West", "rg-a", "Usage", "EUR"], [50.0, 0.0, "Storage", "US East", "rg-a", "Usage", "EUR"],
+            [20.0, 22.0, "Bandwidth", "US East", "rg-b", "Usage", "EUR"]];
+        var retriever = new FakeAzure((path, body) => body.Contains("ServiceName") ? FakeAzure.Rows(rows) : RespondWithCosts(path, body)).CreateRetriever();
+        var accumulated = new AccumulatedCostSettings
+            { Subscription = FakeAzure.SubscriptionId, Output = output, Quiet = true, UseUSD = true };
+        var diff = new DiffSettings
+        {
+            Subscription = FakeAzure.SubscriptionId, Output = OutputFormat.Json, Quiet = true, UseUSD = true,
+            SourceFrom = new DateOnly(2024, 1, 1), SourceTo = new DateOnly(2024, 1, 31), From = new DateOnly(2024, 2, 1), To = new DateOnly(2024, 2, 29)
+        };
+
+        var run = () => RunQuietly(() => new AccumulatedCostCommand(retriever).ExecuteAsync(null!, accumulated, CancellationToken.None));
+        if (!isError)
+        {
+            await run();
+            return;
+        }
+
+        (await Should.ThrowAsync<InvalidOperationException>(run)).Message.ShouldContain("without the amounts in US dollars");
+        (await Should.ThrowAsync<InvalidOperationException>(() =>
+            RunQuietly(() => new DiffCommand(retriever).ExecuteAsync(null!, diff, CancellationToken.None)))).Message.ShouldContain("without the amounts in US dollars");
+    }
+
+    [Theory]
     [InlineData(false, 5)] // subscription, and twice costs and breakdown
     [InlineData(true, 10)]
     public async Task Diff_NumberOfRequests(bool tooLarge, int expected)

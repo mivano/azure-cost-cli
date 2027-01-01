@@ -615,7 +615,10 @@ public class AzureCostApiRetriever : ICostRetriever
             Aggregate(service),
             Aggregate(location),
             // The separate query also has a row for each charge type.
-            Aggregate(resourceGroup, chargeType));
+            Aggregate(resourceGroup, chargeType))
+        {
+            Rows = rows.Select(row => new CostNamedItem(row[service].ToString(), row[0].GetDouble(), row[1].GetDouble(), row[currency].ToString())).ToList()
+        };
 
         List<CostNamedItem> Aggregate(int nameColumn, int? extraColumn = null) => rows
             .GroupBy(row => (

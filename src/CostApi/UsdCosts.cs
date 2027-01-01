@@ -56,6 +56,7 @@ public static class UsdCosts
     public static void ThrowIfMissing(AccumulatedCostDetails details)
     {
         ThrowIfMissing(details.Costs);
+        ThrowIfMissing(details.BreakdownRows);
         ThrowIfMissing(details.ByServiceNameCosts);
         ThrowIfMissing(details.ByLocationCosts);
         ThrowIfMissing(details.ByResourceGroupCosts);

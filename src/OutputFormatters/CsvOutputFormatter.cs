@@ -100,7 +100,11 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteAnomalyDetectionResults(DetectAnomalySettings settings,
         List<AnomalyDetectionResult> anomalies)
     {
-        // Without the currency, as another column can break the import of the file. The message has it when there are several.
+        // Another column can break the import of the file, so only add the currency when the amounts need it.
+        if (anomalies.Any(a => a.HasSeveralCurrencies))
+            return ExportToCsv(settings, anomalies.Select(a =>
+                new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data, a.Currency }));
+
         return ExportToCsv(settings, anomalies.Select(a =>
             new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data }));
     }

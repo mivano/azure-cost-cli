@@ -248,6 +248,7 @@ public class DiffCommand : AsyncCommand<DiffSettings>
         return new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
             breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
         {
+            BreakdownRows = breakdown.Rows,
             ForecastLacksUsd = forecastedCosts.Count > 0 && _costRetriever.ForecastLacksUsd
         };
     }

@@ -322,7 +322,7 @@ It finds:
 
 ![Table of anomalies, each with a small trend line and a message.](docs/screenshots/detect-anomalies-sparkline.png)
 
-> The text in `Message` can change between versions. In JSON and CSV, use the other fields. `AnomalyType` in JSON is a number: 0 new, 1 removed, 2 significant change, 3 steady growth. `Currency` in JSON is the currency of `CostDifference`.
+> The text in `Message` can change between versions. In JSON and CSV, use the other fields. `AnomalyType` in JSON is a number: 0 new, 1 removed, 2 significant change, 3 steady growth. `Currency` in JSON is the currency of `CostDifference`. The CSV output only has it, as the last column, when there are costs in several currencies.
 
 ### Budgets
 

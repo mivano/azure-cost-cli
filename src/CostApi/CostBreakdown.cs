@@ -4,4 +4,8 @@ namespace AzureCostCli.CostApi;
 public record CostBreakdown(
     IReadOnlyList<CostNamedItem> ByServiceName,
     IReadOnlyList<CostNamedItem> ByLocation,
-    IReadOnlyList<CostNamedItem> ByResourceGroup);
+    IReadOnlyList<CostNamedItem> ByResourceGroup)
+{
+    /// <summary>The rows before they were added up, if the tool did that. Only to check for missing dollars.</summary>
+    public IReadOnlyList<CostNamedItem> Rows { get; init; } = [];
+}
