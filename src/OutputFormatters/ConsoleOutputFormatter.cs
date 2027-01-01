@@ -23,8 +23,6 @@ namespace AzureCostCli.OutputFormatters;
 
 public class ConsoleOutputFormatter : BaseOutputFormatter
 {
-    internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
-
     public override Task WriteAccumulatedCost(AccumulatedCostSettings settings,
         AccumulatedCostDetails accumulatedCostDetails)
     {
@@ -34,30 +32,26 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
         
-        var todaysDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime);
+        var todaysDate = CostTotals.DataAnchor(accumulatedCostDetails, today);
         var todayTitle = "Today";
         var yesterdayTitle = "Yesterday";
 
-        if (todaysDate > accumulatedCostDetails.Costs.Max(a => a.Date))
+        if (todaysDate < today)
         {
-            todaysDate = accumulatedCostDetails.Costs.Max(a => a.Date);
             todayTitle = todaysDate.ToString("d");
             yesterdayTitle = todaysDate.AddDays(-1).ToString("d");
         }
 
-        var costToday = accumulatedCostDetails.Costs.Where(a => a.Date == todaysDate)
-            .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
+        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs, todaysDate, today, settings.UseUSD);
+        var costToday = totals.Today;
+        var costYesterday = totals.Yesterday;
+        var costLastSevenDays = totals.LastSevenDays;
+        var costLastThirtyDays = totals.LastThirtyDays;
         var costSinceStartOfCurrentMonth =
             accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-todaysDate.Day + 1))
                 .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costYesterday = accumulatedCostDetails.Costs.Where(a => a.Date == todaysDate.AddDays(-1))
-            .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastSevenDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-6))
-            .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-        var costLastThirtyDays = accumulatedCostDetails.Costs.Where(x => x.Date >= todaysDate.AddDays(-29))
-            .Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
-
-        var totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
+        var totalCostInTimeframe = totals.Total;
 
         var currency = settings.UseUSD ? "USD" : accumulatedCostDetails.Costs.FirstOrDefault()?.Currency;
 

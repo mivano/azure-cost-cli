@@ -26,20 +26,9 @@ public class TextOutputFormatter : BaseOutputFormatter
             return Task.CompletedTask;
         }
 
-        var output = new
-        {
-            costs = new
-            {
-                todaysCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow)).Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                yesterdayCost = accumulatedCostDetails.Costs.Where(a => a.Date == DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastSevenDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                lastThirtyDaysCost = accumulatedCostDetails.Costs.Where(a => a.Date >= DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-29)))
-                    .Sum(a => settings.UseUSD ? a.CostUsd :  a.Cost),
-                totalCostInTimeframe = accumulatedCostDetails.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost)
-            },
-        };
+        var today = DateOnly.FromDateTime(TimeProvider.GetUtcNow().UtcDateTime);
+        var totals = CostTotals.Calculate(accumulatedCostDetails.Costs,
+            CostTotals.PeriodAnchor(settings, accumulatedCostDetails, today), today, settings.UseUSD);
 
         var currency =settings.UseUSD ? "USD" : accumulatedCostDetails.Costs.FirstOrDefault()?.Currency;
         
@@ -47,11 +36,11 @@ public class TextOutputFormatter : BaseOutputFormatter
             $"Azure Cost Overview for {accumulatedCostDetails.Subscription.displayName} from {accumulatedCostDetails.Costs.Min(a => a.Date)} to {accumulatedCostDetails.Costs.Max(a => a.Date)}");
         Console.WriteLine();
         Console.WriteLine("Totals:");
-        Console.WriteLine($"  Today: {output.costs.todaysCost:N2} {currency}");
-        Console.WriteLine($"  Yesterday: {output.costs.yesterdayCost:N2} {currency}");
-        Console.WriteLine($"  Last 7 days: {output.costs.lastSevenDaysCost:N2} {currency}");
-        Console.WriteLine($"  Last 30 days: {output.costs.lastThirtyDaysCost:N2} {currency}");
-        Console.WriteLine($"  Total cost in timeframe: {output.costs.totalCostInTimeframe:N2} {currency}");
+        Console.WriteLine($"  {totals.TodayLabel}: {totals.Today:N2} {currency}");
+        Console.WriteLine($"  {totals.YesterdayLabel}: {totals.Yesterday:N2} {currency}");
+        Console.WriteLine($"  Last 7 days: {totals.LastSevenDays:N2} {currency}");
+        Console.WriteLine($"  Last 30 days: {totals.LastThirtyDays:N2} {currency}");
+        Console.WriteLine($"  Total cost in timeframe: {totals.Total:N2} {currency}");
 
         Console.WriteLine();
         Console.WriteLine("By Service Name:");
