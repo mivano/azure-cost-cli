@@ -28,6 +28,30 @@ public class BudgetFormatterTests
 
     #region BudgetStatusHelper Tests
 
+    [Theory]
+    [InlineData("USD", "USD", 80.0)]
+    [InlineData("usd", "USD", 80.0)]
+    [InlineData(null, "USD", 80.0)]
+    [InlineData("USD", "", 80.0)]
+    [InlineData("EUR", "USD", null)]
+    public void GetForecastPercentage_NeedsTheSameCurrency(string? spend, string? forecast, double? expected) =>
+        BudgetStatusHelper.GetForecastPercentage(CreateBudget(currentSpendCurrency: spend!, forecastCurrency: forecast!)).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("console")]
+    [InlineData("text")]
+    [InlineData("markdown")]
+    [InlineData("csv")]
+    public async Task Forecast_InAnotherCurrency_HasNoPercentage(string output)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new[] { CreateBudget(currentSpendCurrency: "EUR", forecast: 730) });
+
+        var result = await AzureCostCli.Tests.Commands.CommandRunner.Run(new Moq.Mock<ICostRetriever>().Object, ["budgets", "--input", "-", "-o", output], json);
+
+        result.Output.ShouldContain("730");
+        result.Output.ShouldNotContain("73.0");
+    }
+
     [Fact]
     public void GetStatus_Under80Percent_ReturnsOK()
     {

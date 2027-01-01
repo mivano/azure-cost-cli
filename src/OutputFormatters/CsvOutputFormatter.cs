@@ -52,8 +52,8 @@ public class CsvOutputFormatter : BaseOutputFormatter
                 : (double?)null;
             expando.ForecastAmount = b.ForecastAmount;
             expando.ForecastCurrency = b.ForecastCurrency;
-            expando.ForecastPercentage = b.ForecastAmount.HasValue && b.Amount > 0
-                ? Math.Round(b.ForecastAmount.Value / b.Amount * 100, 1)
+            expando.ForecastPercentage = BudgetStatusHelper.GetForecastPercentage(b) is { } forecastPercentage && b.Amount > 0
+                ? Math.Round(forecastPercentage, 1)
                 : (double?)null;
             expando.Remaining = b.CurrentSpendAmount.HasValue ? b.Amount - b.CurrentSpendAmount.Value : b.Amount;
             expando.Status = BudgetStatusHelper.GetStatus(b);
@@ -100,7 +100,14 @@ public class CsvOutputFormatter : BaseOutputFormatter
     public override Task WriteAnomalyDetectionResults(DetectAnomalySettings settings,
         List<AnomalyDetectionResult> anomalies)
     {
-        return ExportToCsv(settings, anomalies);
+        // Another column can break the import of the file, so only add the currency when the amounts need it.
+        // The data comes last, as it has a column per day without a header.
+        if (anomalies.Any(a => a.HasSeveralCurrencies))
+            return ExportToCsv(settings, anomalies.Select(a =>
+                new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Currency, a.Data }));
+
+        return ExportToCsv(settings, anomalies.Select(a =>
+            new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data }));
     }
 
     public override Task WriteRegions(RegionsSettings settings, IReadOnlyCollection<AzureRegion> regions)
@@ -154,6 +161,10 @@ public class CsvOutputFormatter : BaseOutputFormatter
         properties.AddRange(regions);
 
         // Create the list of objects to be written to the CSV
+        // The prices have no currency or meter. Only add these when the rows cannot be understood without them.
+        var needsDescription = UsdCosts.HasSeveralCurrencies(pricesByRegion.Keys.Select(r => r.properties?.billingCurrency)) ||
+                               pricesByRegion.Keys.Where(r => r.properties?.resourceId != null)
+                                   .GroupBy(r => r.properties.resourceId, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
         var resources = new List<dynamic>();
         foreach (var (resource, prices) in pricesByRegion)
         {
@@ -167,6 +178,12 @@ public class CsvOutputFormatter : BaseOutputFormatter
             {
                 var price = prices.FirstOrDefault(a => a.Location == region);
                 ((IDictionary<string, object>)expando)[region] = price?.RetailPrice;
+            }
+
+            if (needsDescription)
+            {
+                expando.Meter = resource.properties?.meterDetails?.meterName;
+                expando.Currency = resource.properties?.billingCurrency;
             }
 
             resources.Add(expando);

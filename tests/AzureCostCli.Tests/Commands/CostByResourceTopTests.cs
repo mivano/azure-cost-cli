@@ -24,6 +24,8 @@ public class CostByResourceTopTests
         retriever.Setup(r => r.RetrieveCostForResources(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(), It.IsAny<MetricType>(),
                 It.IsAny<bool>(), It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>()))
             .ReturnsAsync(rows);
+        retriever.Setup(r => r.RetrieveCostRowsForTags(It.IsAny<bool>(), It.IsAny<Scope>(), It.IsAny<string[]>(), It.IsAny<MetricType>(),
+            It.IsAny<TimeframeType>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>())).ReturnsAsync(rows);
         var result = await CommandRunner.Run(retriever.Object,
             ["costByResource", "-s", Guid.NewGuid().ToString(), "--quiet", .. args], culture: "en-US");
         result.ExitCode.ShouldBe(0, result.Error + result.Output);

@@ -56,8 +56,8 @@ public class DailyCostCommand : AsyncCommand<DailyCostSettings>
         if (settings.UseUSD)
             UsdCosts.ThrowIfMissing(dailyCost);
 
-        if (CommandHelpers.ShowsOnlyUsd(settings))
-            dailyCost = dailyCost.InUsd();
+        if (CommandHelpers.ShowsTotals(settings))
+            dailyCost = settings.UseUSD ? dailyCost.InUsd() : dailyCost.InCurrency(CommandHelpers.GetCurrencyOfTotal(dailyCost, useUsd: false));
 
         // Write the output
         await _outputFormatters[settings.Output]

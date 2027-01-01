@@ -48,18 +48,18 @@ public class RegionWhatIfCommand : AsyncCommand<WhatIfSettings>
                     settings.GetFromDate(),
                     settings.GetToDate());
 
-                // We need to group the resources by resource id AND product as we get for the same resource multiple items for each day
-                // However, we do need to make sure we sum the quantity and cost
+                // There is an item for each day. Sum the quantity and cost for each resource, meter and currency: a resource has
+                // another meter after a change of its size, and each meter has its own prices.
                 resources = resources
                     .Where(a => a.properties is
                         { consumedService: "Microsoft.Compute", meterDetails.meterCategory: "Virtual Machines" })
-                    .GroupBy(a => a.properties.resourceId)
+                    .GroupBy(a => (a.properties.resourceId?.ToUpperInvariant(), a.properties.meterId, a.properties.billingCurrency?.ToUpperInvariant()))
                     .Select(a =>
                     {
                         var first = a.First();
                         return new UsageDetails
                         {
-                            id = a.Key,
+                            id = first.properties.resourceId,
                             name = first.name,
                             type = first.type,
                             kind = first.kind,

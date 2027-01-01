@@ -11,7 +11,7 @@ public class CostByResourceSettings : CostSettings
     private static readonly string[] ValidSortValues = ["cost", "cost-asc", "name", "resource-group", "resource-type", "location"];
 
     [CommandOption("--exclude-meter-details")]
-    [Description("Exclude meter details from the output. Each resource is listed once with its costs summed and locations combined; only the tags that are equal on all of its rows are shown.")]
+    [Description("Exclude meter details from the output. Each resource is listed once (per currency) with its costs summed and locations combined; only the tags that are equal on all of its rows are shown.")]
     [DefaultValue(false)]
     public bool ExcludeMeterDetails { get; set; }
 

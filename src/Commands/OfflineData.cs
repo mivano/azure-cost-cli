@@ -152,6 +152,10 @@ public static class OfflineData
         settings.Filter = query?.Filter ?? [];
         settings.Metric = query?.Metric ?? default;
 
+        // Without tags, the daily costs are merged later, which could hide costs without dollars.
+        if (settings is { UseUSD: true } and (DailyCostSettings or DetectAnomalySettings))
+            UsdCosts.ThrowIfMissing(input.DailyRows);
+
         switch (settings)
         {
             case AccumulatedCostSettings:

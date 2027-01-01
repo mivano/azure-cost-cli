@@ -7,14 +7,16 @@ namespace AzureCostCli.CostApi;
 public static class CostResourceAggregator
 {
     /// <summary>
-    /// Merges the rows of each resource into one item. Resource IDs are compared without regard to case, as Azure
+    /// Merges the rows of each resource into one item per currency. Resource IDs are compared without regard to case, as Azure
     /// returns the same ID in different cases. The costs are summed and the locations combined (a resource can have
     /// rows in West Europe and Intercontinental, which becomes "West Europe, Intercontinental"). The meter details are removed.
     /// Only the tags that are equal on all rows are kept, so an item never shows a tag that holds for part of its cost.
-    /// Rows without a resource ID become one item as well. The order is that of the first row of each resource.
+    /// Rows without costs or without a currency are added to the row of the (first) currency with costs.
+    /// Rows without a resource ID become one item (per currency) as well. The order is that of the first row of each resource.
     /// </summary>
     public static List<CostResourceItem> AggregateByResource(IEnumerable<CostResourceItem> rows) =>
         rows.GroupBy(row => row.ResourceId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(SplitByCurrency)
             .Select(group =>
             {
                 var items = group.ToList();
@@ -22,7 +24,8 @@ public static class CostResourceAggregator
                 {
                     Cost = items.Sum(row => row.Cost),
                     CostUSD = items.Sum(row => row.CostUSD),
-                    ResourceId = group.Key,
+                    ResourceId = items[0].ResourceId ?? string.Empty,
+                    Currency = group.Key,
                     ResourceLocation = string.Join(", ",
                         items.Select(row => row.ResourceLocation).Distinct(StringComparer.OrdinalIgnoreCase)),
                     ServiceName = null,
@@ -32,6 +35,16 @@ public static class CostResourceAggregator
                 };
             })
             .ToList();
+
+    private static IEnumerable<IGrouping<string, CostResourceItem>> SplitByCurrency(IEnumerable<CostResourceItem> resource)
+    {
+        var rows = resource.ToList();
+        var currencies = rows.Where(row => !string.IsNullOrWhiteSpace(row.Currency) && (row.Cost != 0 || row.CostUSD != 0))
+            .Select(row => row.Currency).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        return rows.GroupBy(row => currencies.Find(c => c.Equals(row.Currency, StringComparison.OrdinalIgnoreCase))
+                                   ?? currencies.FirstOrDefault() ?? row.Currency, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Returns the tags that all rows share (keys and values compared without regard to case), with the key as on the first row.
@@ -43,25 +56,17 @@ public static class CostResourceAggregator
             return [];
 
         // Tags are never null from the API; a file can still have null, which counts as no tags.
-        var common = new Dictionary<string, string>(rows[0].Tags ?? []);
+        // When keys only differ in case, the first one counts, as in costByTag.
+        var common = new Dictionary<string, string>(ToLookup(rows[0].Tags));
         foreach (var row in rows.Skip(1))
         {
             if (common.Count == 0)
                 break;
 
-            // Probe the exact key first; only a miss needs the case-insensitive lookup.
-            Dictionary<string, string>? lookup = null;
+            var lookup = ToLookup(row.Tags);
             foreach (var tag in common.ToList())
             {
-                string? value = null;
-                var found = row.Tags != null && row.Tags.TryGetValue(tag.Key, out value);
-                if (!found)
-                {
-                    lookup ??= ToLookup(row.Tags);
-                    found = lookup.TryGetValue(tag.Key, out value);
-                }
-
-                if (!found || !string.Equals(value, tag.Value, StringComparison.OrdinalIgnoreCase))
+                if (!lookup.TryGetValue(tag.Key, out var value) || !string.Equals(value, tag.Value, StringComparison.OrdinalIgnoreCase))
                     common.Remove(tag.Key);
             }
         }

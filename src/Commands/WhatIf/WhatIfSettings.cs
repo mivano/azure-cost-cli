@@ -64,7 +64,7 @@ public class WhatIfSettings : CommandSettings, ICostSettings //:CostSettings
     public string Query { get; set; } = string.Empty;
     
     [CommandOption("--useUSD")]
-    [Description("Force the use of USD for the currency. Defaults to false to use the currency returned by the API.")]
+    [Description("Has no effect here. The amounts are in the billing currency.")]
     [DefaultValue(false)]
     public bool UseUSD { get; set; }
     

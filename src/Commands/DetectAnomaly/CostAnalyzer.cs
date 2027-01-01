@@ -36,15 +36,26 @@ public class CostAnalyzer
         // Anchor at yesterday (UTC) at the earliest: today's rows are usually not ingested yet, and for fixed
         // historical queries the lag window must expire relative to the clock instead of the last returned date.
         var lagReferenceDate = latestDatasetDate > currentDate.AddDays(-1) ? latestDatasetDate : currentDate.AddDays(-1);
+        // Costs in different currencies cannot be added or compared. Rows without costs do not count.
+        static bool IsMixed(IEnumerable<CostDailyItem> costs) => UsdCosts.HasSeveralCurrencies(
+            costs.Where(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)).Select(i => i.Currency));
+
+        // The messages name the currency when there are several. Only a name that has several itself needs a series for each.
+        // Days without costs belong to all of them, as they show where costs start and end.
+        var hasSeveralCurrencies = IsMixed(items);
         var groupedItems = items
             .GroupBy(i => i.Name)
+            .SelectMany(g => IsMixed(g)
+                ? g.Where(i => i.Cost != 0).GroupBy(i => i.Currency?.ToUpperInvariant()).Select(c => c.Concat(g.Where(i => i.Cost == 0)))
+                : [g])
             .Select(g => g.OrderBy(i => i.Date).ToList())
             .ToList();
 
-        var results = new Dictionary<(string, AnomalyType), AnomalyDetectionResult>();
+        var results = new Dictionary<(string, string?, AnomalyType), AnomalyDetectionResult>();
         foreach (var group in groupedItems)
         {
-            var name = group[0].Name;
+            var (name, currency) = (group[0].Name, (group.Find(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)) ?? group[0]).Currency);
+            var inCurrency = hasSeveralCurrencies && !string.IsNullOrWhiteSpace(currency) ? $" in {currency}" : "";
             // Aggregate multiple charge-type rows sharing the same date before analysis.
             var dailySeries = group
                 .GroupBy(i => i.Date)
@@ -56,11 +67,13 @@ public class CostAnalyzer
             if (dailySeries[0].Cost == 0 && dailySeries.Skip(1).Any(i => i.Cost != 0 && i.Cost > _thresholdCost))
             {
                 var startCostItem = dailySeries.First(i => i.Cost != 0);
-                results[(name, AnomalyType.NewCost)] = new AnomalyDetectionResult
+                results[(name, currency, AnomalyType.NewCost)] = new AnomalyDetectionResult
                 {
                     Name = name,
+                    Currency = currency,
+                    HasSeveralCurrencies = hasSeveralCurrencies,
                     DetectionDate = startCostItem.Date,
-                    Message = "New cost detected at " + startCostItem.Date,
+                    Message = $"New cost detected at {startCostItem.Date}{inCurrency}",
                     CostDifference = startCostItem.Cost,
                     AnomalyType = AnomalyType.NewCost,
                     Data = group
@@ -78,11 +91,13 @@ public class CostAnalyzer
                         var detectionDate = endCost.Date.AddDays(1);
                         if (lagReferenceDate.DayNumber - detectionDate.DayNumber >= _ingestionLagDays)
                         {
-                            results[(name, AnomalyType.RemovedCost)] = new AnomalyDetectionResult
+                            results[(name, currency, AnomalyType.RemovedCost)] = new AnomalyDetectionResult
                             {
                                 Name = name,
+                                Currency = currency,
+                                HasSeveralCurrencies = hasSeveralCurrencies,
                                 DetectionDate = detectionDate, // Assuming the cost was removed the next day
-                                Message = $"Cost is removed at {detectionDate}",
+                                Message = $"Cost is removed at {detectionDate}{inCurrency}",
                                 CostDifference = -endCost.Cost,
                                 AnomalyType = AnomalyType.RemovedCost,
                                 Data = group
@@ -113,11 +128,13 @@ public class CostAnalyzer
 
                 if (TryDetectSignificantIncrease(today, yesterday, history, firstDate, warmUpDays, out var diff, out var message))
                 {
-                    results[(name, AnomalyType.SignificantChange)] = new AnomalyDetectionResult
+                    results[(name, currency, AnomalyType.SignificantChange)] = new AnomalyDetectionResult
                     {
                         Name = name,
+                        Currency = currency,
+                        HasSeveralCurrencies = hasSeveralCurrencies,
                         DetectionDate = today.Date,
-                        Message = message,
+                        Message = message + inCurrency,
                         CostDifference = diff,
                         AnomalyType = AnomalyType.SignificantChange,
                         Data = group
@@ -131,11 +148,13 @@ public class CostAnalyzer
             if (IsSteadyCostIncrease(dailySeries))
             {
                 var today = dailySeries[^1];
-                results[(name, AnomalyType.SteadyGrowth)] = new AnomalyDetectionResult
+                results[(name, currency, AnomalyType.SteadyGrowth)] = new AnomalyDetectionResult
                 {
                     Name = name,
+                    Currency = currency,
+                    HasSeveralCurrencies = hasSeveralCurrencies,
                     DetectionDate = today.Date,
-                    Message = "Steady cost increase over a week detected",
+                    Message = $"Steady cost increase over a week detected{inCurrency}",
                     CostDifference = today.Cost - dailySeries[^_steadyGrowthDays].Cost,
                     AnomalyType = AnomalyType.SteadyGrowth,
                     Data = group

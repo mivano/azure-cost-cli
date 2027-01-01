@@ -34,6 +34,8 @@ public sealed class JsonCostRetriever : ICostRetriever
     /// <summary>The dimension of the daily costs. Null for files of older versions, which do not contain it.</summary>
     internal string? Dimension { get; private set; }
 
+    internal IReadOnlyList<CostDailyItem> DailyRows => _dailyCosts;
+
     internal bool HasTags => _dailyCosts.Any(c => c.Tags != null);
 
     /// <summary>Whether there is a row per meter. If not, the rows of each resource have been merged already.</summary>

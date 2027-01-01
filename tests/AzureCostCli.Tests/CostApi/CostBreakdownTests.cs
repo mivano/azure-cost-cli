@@ -124,7 +124,7 @@ public class CostBreakdownTests
     {
         var azure = new FakeAzure((path, body) => RespondWithCosts(path, body, tooLarge));
         var settings = new AccumulatedCostSettings
-            { Subscription = FakeAzure.SubscriptionId, Output = OutputFormat.Json, Quiet = true };
+            { Subscription = FakeAzure.SubscriptionId, Output = OutputFormat.Json, Quiet = true, UseUSD = true }; // the breakdown has several currencies
 
         var output = await RunQuietly(() =>
             new AccumulatedCostCommand(azure.CreateRetriever()).ExecuteAsync(null!, settings, CancellationToken.None));

@@ -175,31 +175,37 @@ public class DiffCommand : AsyncCommand<DiffSettings>
                 });
         }
 
+        // Costs that are not in the output must not give an error. Only the table, text, Markdown and JSON output have the
+        // total of the costs per day, and only the JSON output compares the forecasts. No output has the subscriptions.
+        var isJson = settings.Output is OutputFormat.Json or OutputFormat.Jsonc;
+        var hasTotal = settings.Output != OutputFormat.Csv && (settings.Output != OutputFormat.Console || settings.Chart == DiffChart.Table);
+        AccumulatedCostDetails GetUsedCosts(AccumulatedCostDetails details) => details with
+        {
+            Costs = hasTotal ? details.Costs : [], ForecastedCosts = isJson ? details.ForecastedCosts : [], BySubscriptionCosts = null
+        };
+
+        var (usedSource, usedTarget) = (GetUsedCosts(accumulatedCostSource), GetUsedCosts(accumulatedCostTarget));
         if (settings.UseUSD)
         {
-            UsdCosts.ThrowIfMissing(accumulatedCostSource.Costs);
-            UsdCosts.ThrowIfMissing(accumulatedCostTarget.Costs);
-
-            // The JSON output has the differences in both currencies. That is not possible with several billing currencies.
-            var isMixed = settings.Output is OutputFormat.Json or OutputFormat.Jsonc && UsdCosts.HasSeveralCurrencies(
-                accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs).Select(c => c.Currency));
-            if (isMixed || CommandHelpers.ShowsOnlyUsd(settings))
-            {
-                if (isMixed && (accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd))
-                    CommandHelpers.WarnForecastLacksUsd(!settings.HasSourceDates);
-                accumulatedCostSource = accumulatedCostSource.InUsd();
-                accumulatedCostTarget = accumulatedCostTarget.InUsd();
-            }
+            UsdCosts.ThrowIfMissing(usedSource);
+            UsdCosts.ThrowIfMissing(usedTarget);
         }
-        else
+
+        // The JSON output has the differences in both currencies. That is not possible with several billing currencies.
+        var rows = usedSource.AllRows().Concat(usedTarget.AllRows()).ToList();
+        var isMixedJson = isJson && settings.UseUSD && CommandHelpers.HasSeveralCurrencies(rows);
+        if (isMixedJson || CommandHelpers.ShowsOnlyUsd(settings))
         {
-            // Only the JSON output compares the forecasts.
-            var costs = accumulatedCostSource.Costs.Concat(accumulatedCostTarget.Costs);
-            if (settings.Output is OutputFormat.Json or OutputFormat.Jsonc)
-                costs = costs.Concat(accumulatedCostSource.ForecastedCosts).Concat(accumulatedCostTarget.ForecastedCosts);
-            CommandHelpers.GetCurrencyOfTotal(costs, useUsd: false);
-            CommandHelpers.GetCurrencyOfTotal(new[] { accumulatedCostSource, accumulatedCostTarget }.SelectMany(d =>
-                d.ByServiceNameCosts.Concat(d.ByLocationCosts).Concat(d.ByResourceGroupCosts)), useUsd: false);
+            if (isMixedJson && (accumulatedCostSource.ForecastLacksUsd || accumulatedCostTarget.ForecastLacksUsd))
+                CommandHelpers.WarnForecastLacksUsd(!settings.HasSourceDates);
+            accumulatedCostSource = accumulatedCostSource.InUsd();
+            accumulatedCostTarget = accumulatedCostTarget.InUsd();
+        }
+        else if (!settings.UseUSD || isJson)
+        {
+            var currency = CommandHelpers.GetCurrencyOfTotal(rows, useUsd: false);
+            accumulatedCostSource = accumulatedCostSource.InCurrency(currency);
+            accumulatedCostTarget = accumulatedCostTarget.InCurrency(currency);
         }
 
         // Write the output

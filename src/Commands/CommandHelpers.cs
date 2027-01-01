@@ -99,10 +99,14 @@ public static class CommandHelpers
     }
 
     /// <summary>
-    /// Whether the output only shows dollars. The JSON and CSV output keep the original rows, which have both amounts.
+    /// Whether the output is for people, with totals and rankings. These need costs in one currency. The JSON and CSV
+    /// output keep the original rows, which have their own currency and the amount in dollars.
     /// </summary>
-    public static bool ShowsOnlyUsd(CostSettings settings) =>
-        settings is { UseUSD: true, Output: OutputFormat.Console or OutputFormat.Text or OutputFormat.Markdown };
+    public static bool ShowsTotals(CostSettings settings) =>
+        settings.Output is OutputFormat.Console or OutputFormat.Text or OutputFormat.Markdown;
+
+    /// <summary>Whether the output only shows dollars.</summary>
+    public static bool ShowsOnlyUsd(CostSettings settings) => settings.UseUSD && ShowsTotals(settings);
 
     /// <summary>Tells on stderr that there is a forecast, but not in dollars.</summary>
     public static void WarnForecastLacksUsd(bool isFile) =>
@@ -130,17 +134,28 @@ public static class CommandHelpers
         if (useUsd)
             return "USD";
 
-        var rows = costs.Where(c => !string.IsNullOrWhiteSpace(c.Currency)).ToList();
-        var currencies = rows.Where(c => c.Cost != 0 || c.CostUsd != 0).Select(c => c.Currency)
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var rows = costs.ToList();
+        var currencies = GetCurrencies(rows);
 
         if (currencies.Count > 1)
             throw new InvalidOperationException(
                 $"The costs are in different currencies ({string.Join(", ", currencies)}) and cannot be added. " +
                 "Use --useUSD to show them in US dollars.");
 
-        return currencies.FirstOrDefault() ?? rows.FirstOrDefault().Currency ?? "USD";
+        return currencies.FirstOrDefault() ?? rows.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Currency)).Currency ?? "USD";
     }
+
+    /// <summary>Whether there are costs in more than one currency.</summary>
+    public static bool HasSeveralCurrencies(IEnumerable<CostItem> costs) =>
+        GetCurrencies(costs.Select(c => (c.Currency, c.Cost, c.CostUsd))).Count > 1;
+
+    /// <inheritdoc cref="HasSeveralCurrencies(IEnumerable{CostItem})"/>
+    public static bool HasSeveralCurrencies(IEnumerable<CostResourceItem> costs) =>
+        GetCurrencies(costs.Select(c => (c.Currency, c.Cost, c.CostUSD))).Count > 1;
+
+    private static List<string> GetCurrencies(IEnumerable<(string Currency, double Cost, double CostUsd)> costs) =>
+        costs.Where(c => !string.IsNullOrWhiteSpace(c.Currency) && (c.Cost != 0 || c.CostUsd != 0)).Select(c => c.Currency)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
     /// Checks whether total cost exceeds the configured threshold.

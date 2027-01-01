@@ -124,15 +124,22 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 
             });
 
+        // Costs that are not in the output must not give an error.
+        var usedCosts = GetUsedCosts(accumulatedCost, settings);
         if (settings.UseUSD)
-            UsdCosts.ThrowIfMissing(accumulatedCost.Costs);
+            UsdCosts.ThrowIfMissing(usedCosts);
 
         if (CommandHelpers.ShowsOnlyUsd(settings))
         {
-            // The text output has no forecast
-            if (accumulatedCost.ForecastLacksUsd && settings.Output != OutputFormat.Text)
+            if (accumulatedCost.ForecastLacksUsd && usedCosts.ForecastedCosts.Any())
                 CommandHelpers.WarnForecastLacksUsd(settings.Input != null);
             accumulatedCost = accumulatedCost.InUsd();
+        }
+        else if (!settings.UseUSD && settings.Output != OutputFormat.Csv) // The CSV output only has rows, without totals
+        {
+            var currencyOfTotal = CommandHelpers.GetCurrencyOfTotal(usedCosts.AllRows(), useUsd: false);
+            if (CommandHelpers.ShowsTotals(settings))
+                accumulatedCost = accumulatedCost.InCurrency(currencyOfTotal);
         }
 
         // Write the output
@@ -146,6 +153,32 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
         var totalCost = accumulatedCost.Costs.Sum(a => settings.UseUSD ? a.CostUsd : a.Cost);
         var currency = CommandHelpers.GetCurrencyOfTotal(accumulatedCost.Costs, settings.UseUSD);
         return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
+    }
+
+    /// <summary>Leaves out the costs that the output does not add up or rank.</summary>
+    internal static AccumulatedCostDetails GetUsedCosts(AccumulatedCostDetails details, AccumulatedCostSettings settings)
+    {
+        var isJson = settings.Output is OutputFormat.Json or OutputFormat.Jsonc;
+        var isMarkdown = settings.Output == OutputFormat.Markdown;
+        var chart = settings.Output == OutputFormat.Console ? settings.Chart : CostChart.Breakdown;
+        // Without any costs, the console and text output only tell that there is no data.
+        var hasBreakdowns = settings.Output != OutputFormat.Csv && chart != CostChart.Cumulative && (isJson || isMarkdown || details.Costs.Any());
+        var scope = settings.GetScope;
+
+        // The forecast continues after the last day with costs. The JSON output only lists it, and the text output does not have it.
+        // Without any costs, only the Markdown output shows the forecast.
+        var hasForecast = isMarkdown || (settings.Output == OutputFormat.Console && chart != CostChart.Treemap && details.Costs.Any());
+        var lastDate = details.Costs.Select(c => c.Date).DefaultIfEmpty(DateOnly.MinValue).Max();
+
+        return details with
+        {
+            ForecastedCosts = hasForecast ? details.ForecastedCosts.Where(c => c.Date > lastDate).ToList() : [],
+            ByServiceNameCosts = hasBreakdowns ? details.ByServiceNameCosts : [],
+            ByLocationCosts = hasBreakdowns ? details.ByLocationCosts : [],
+            ByResourceGroupCosts = hasBreakdowns && (isJson || scope.IsSubscriptionBased) ? details.ByResourceGroupCosts : [],
+            BySubscriptionCosts = hasBreakdowns && (!isMarkdown || scope.Name == "EnrollmentAccount") &&
+                                  (settings.Output != OutputFormat.Console || !scope.IsSubscriptionBased) ? details.BySubscriptionCosts : []
+        };
     }
 
     /// <summary>Returns the first day of the forecast, or <c>default</c> when the period needs none.</summary>

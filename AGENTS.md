@@ -27,7 +27,9 @@ src/
 │   ├── AzureCostApiRetriever.cs    # Calls Azure Cost Management REST API
 │   ├── JsonCostRetriever.cs        # Costs from earlier JSON output (--input)
 │   ├── DemoCostRetriever.cs        # Invented costs (--demo)
-│   ├── CostResourceAggregator.cs   # Merges cost rows per resource (--exclude-meter-details, costByTag)
+│   ├── CostResourceAggregator.cs   # Merges cost rows per resource and currency (--exclude-meter-details, costByTag)
+│   ├── UsdCosts.cs                 # Costs in dollars for --useUSD, and the check that Azure returned them
+│   ├── OneCurrency.cs              # Costs in the billing currency, for output with totals
 │   ├── AzurePriceRetriever.cs      # Calls Azure Retail Prices API
 │   ├── AzureRegionsRetriever.cs    # Calls Azure Regions API
 │   └── AzureApiException.cs        # Error response of an Azure API (status, code, message)
@@ -167,6 +169,7 @@ GitHub Actions workflows in `.github/workflows/`:
 - Formatter dictionaries are created via `OutputFormatterFactory.Create()`
 - API calls go through the `CostApi/` layer interfaces, never directly from commands
 - JSON output is also the input for `--input`: only add properties, keep `JsonCostRetriever` in step, and keep files without the new properties working
+- Never add, compare or rank costs in different currencies. Get the currency of a total with `CommandHelpers.GetCurrencyOfTotal`, which gives an error when there are several, before you write any output. Lists in JSON and CSV have a row per currency
 - Output rendering is delegated to `OutputFormatters/` classes
 - HTTP resilience uses one Polly policy for all clients: `AddRetryAfterPolicy()` in `PollyExtensions`
 - Azure limits the number of Cost Management requests, so prefer one query over several (see `TryRetrieveCostBreakdown`)
