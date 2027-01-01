@@ -101,9 +101,10 @@ public class CsvOutputFormatter : BaseOutputFormatter
         List<AnomalyDetectionResult> anomalies)
     {
         // Another column can break the import of the file, so only add the currency when the amounts need it.
+        // The data comes last, as it has a column per day without a header.
         if (anomalies.Any(a => a.HasSeveralCurrencies))
             return ExportToCsv(settings, anomalies.Select(a =>
-                new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data, a.Currency }));
+                new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Currency, a.Data }));
 
         return ExportToCsv(settings, anomalies.Select(a =>
             new { a.Name, a.DetectionDate, a.Message, a.CostDifference, a.AnomalyType, a.Data }));

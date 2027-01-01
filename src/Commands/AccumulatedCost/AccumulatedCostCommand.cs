@@ -118,7 +118,7 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
                 accumulatedCost = new AccumulatedCostDetails(subscription, null, costs, forecastedCosts, breakdown.ByServiceName,
                     breakdown.ByLocation, breakdown.ByResourceGroup, bySubscriptionCosts)
                 {
-                    Budgets = budgets, BreakdownRows = breakdown.Rows, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate,
+                    Budgets = budgets, AnchorDate = (_costRetriever as JsonCostRetriever)?.Accumulated.AnchorDate,
                     ForecastLacksUsd = forecastedCosts.Count > 0 && _costRetriever.ForecastLacksUsd
                 };
 
@@ -161,7 +161,8 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
         var isJson = settings.Output is OutputFormat.Json or OutputFormat.Jsonc;
         var isMarkdown = settings.Output == OutputFormat.Markdown;
         var chart = settings.Output == OutputFormat.Console ? settings.Chart : CostChart.Breakdown;
-        var hasBreakdowns = settings.Output != OutputFormat.Csv && chart != CostChart.Cumulative;
+        // Without any costs, the console and text output only tell that there is no data.
+        var hasBreakdowns = settings.Output != OutputFormat.Csv && chart != CostChart.Cumulative && (isJson || isMarkdown || details.Costs.Any());
         var scope = settings.GetScope;
 
         // The forecast continues after the last day with costs. The JSON output only lists it, and the text output does not have it.
@@ -172,11 +173,11 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
         return details with
         {
             ForecastedCosts = hasForecast ? details.ForecastedCosts.Where(c => c.Date > lastDate).ToList() : [],
-            BreakdownRows = hasBreakdowns ? details.BreakdownRows : [],
             ByServiceNameCosts = hasBreakdowns ? details.ByServiceNameCosts : [],
             ByLocationCosts = hasBreakdowns ? details.ByLocationCosts : [],
             ByResourceGroupCosts = hasBreakdowns && (isJson || scope.IsSubscriptionBased) ? details.ByResourceGroupCosts : [],
-            BySubscriptionCosts = hasBreakdowns && (!isMarkdown || scope.Name == "EnrollmentAccount") ? details.BySubscriptionCosts : []
+            BySubscriptionCosts = hasBreakdowns && (!isMarkdown || scope.Name == "EnrollmentAccount") &&
+                                  (settings.Output != OutputFormat.Console || !scope.IsSubscriptionBased) ? details.BySubscriptionCosts : []
         };
     }
 

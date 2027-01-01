@@ -106,9 +106,6 @@ public record AccumulatedCostDetails(
     IEnumerable<CostNamedItem> ByResourceGroupCosts,
     IEnumerable<CostNamedItem>? BySubscriptionCosts)
 {
-    /// <summary>See <see cref="CostBreakdown.Rows"/>.</summary>
-    internal IReadOnlyList<CostNamedItem> BreakdownRows { get; init; } = [];
-
     /// <summary>The budgets of the scope, or null when they could not be retrieved. Only used by the cumulative chart.</summary>
     public IReadOnlyList<BudgetItem>? Budgets { get; init; }
 

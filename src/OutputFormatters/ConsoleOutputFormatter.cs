@@ -809,6 +809,8 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
             
             n.AddNode($"[dim]Group[/]: [bold]{resource.properties.resourceGroup.EscapeMarkup()}[/]");
             n.AddNode($"[dim]Product[/]: [bold]{resource.properties.product.EscapeMarkup()}[/]");
+            if (pricesByRegion.Keys.Count(r => string.Equals(r.properties.resourceId, resource.properties.resourceId, StringComparison.OrdinalIgnoreCase)) > 1)
+                n.AddNode($"[dim]Meter[/]: [bold]{resource.properties.meterDetails?.meterName.EscapeMarkup()}[/]");
             n.AddNode(
                 $"[dim]Total quantity[/]: [bold]{resource.properties.quantity}[/] ([dim]UoM[/] {currentPriceRegion.UnitOfMeasure.EscapeMarkup()})");
             n.AddNode(

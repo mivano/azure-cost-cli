@@ -117,7 +117,7 @@ public class MixedCurrencyOutputTests
     [Theory]
     [InlineData(OutputFormat.Json, false, true, true)]
     [InlineData(OutputFormat.Json, true, true, true)]
-    [InlineData(OutputFormat.Console, false, true, true)]
+    [InlineData(OutputFormat.Console, false, true, false)]
     [InlineData(OutputFormat.Console, true, false, true)]
     [InlineData(OutputFormat.Text, true, false, true)]
     [InlineData(OutputFormat.Markdown, true, false, false)]
@@ -125,7 +125,7 @@ public class MixedCurrencyOutputTests
     public void GetUsedCosts_HasTheBreakdownsOfTheOutput(OutputFormat output, bool billingAccount, bool groups, bool subscriptions)
     {
         CostNamedItem[] items = [new("a", 1, 1, "EUR")];
-        var details = new AccumulatedCostDetails(null, null, [], [], items, items, items, items);
+        var details = new AccumulatedCostDetails(null, null, [new(default, 1, 1, "EUR")], [], items, items, items, items);
         var settings = new AccumulatedCostSettings { Output = output, Subscription = billingAccount ? null : Guid.NewGuid(), BillingAccountId = billingAccount ? "1" : null };
 
         var used = AccumulatedCostCommand.GetUsedCosts(details, settings);
@@ -134,6 +134,9 @@ public class MixedCurrencyOutputTests
         used.ByLocationCosts.Any().ShouldBe(output != OutputFormat.Csv);
         used.ByResourceGroupCosts.Any().ShouldBe(groups);
         used.BySubscriptionCosts!.Any().ShouldBe(subscriptions);
+        // Without costs, these only write that there is no data.
+        if (output is OutputFormat.Console or OutputFormat.Text)
+            AccumulatedCostCommand.GetUsedCosts(details with { Costs = [] }, settings).ByServiceNameCosts.ShouldBeEmpty();
     }
 
     [Fact]
@@ -458,6 +461,19 @@ public class MixedCurrencyOutputTests
 
     // ---- detectAnomalies ----
 
+    [Fact]
+    public async Task DetectAnomalies_ChecksTheDollarsOfAFileOnlyBeforeTheTagsAreAddedUp()
+    {
+        const string daily = """
+            [{"Date":"2024-01-01","Dimension":"ServiceName","Items":[
+              {"Name":"VM","Cost":100,"Currency":"EUR","CostUsd":110,"Tags":{"a":"1"}},
+              {"Name":"VM","Cost":-99,"Currency":"EUR","CostUsd":-110,"Tags":{"a":"2"}},
+              {"Name":"Disk","Cost":10,"Currency":"EUR","CostUsd":11,"Tags":{}}]}]
+            """;
+
+        (await Run(daily, "detectAnomalies", "-o", "json", "--useUSD")).ExitCode.ShouldBe(0);
+    }
+
     [Theory]
     [InlineData("json", "\"Currency\": \"EUR\"")]
     [InlineData("text", "detected in EUR")]
@@ -509,6 +525,10 @@ public class MixedCurrencyOutputTests
 
         lines[0].ShouldBe("Name,DetectionDate,Message,CostDifference,AnomalyType,Currency");
         lines.Skip(1).Select(l => l.Split(',')[^1]).ShouldBe(["EUR", "USD"]);
+
+        // Without a header, the days follow.
+        (await Run(JsonSerializer.Serialize(days), "detectAnomalies", "-o", "csv", "--recent-activity-days", "100000", "--skipHeader"))
+            .Output.ReplaceLineEndings("\n").Trim().Split('\n').Select(l => l.Split(',')[5]).ShouldBe(["EUR", "USD"]);
     }
 
     [Theory]
@@ -591,6 +611,8 @@ public class MixedCurrencyOutputTests
 
         output.ShouldContain("Current cost: 3.00 EUR");
         output.ShouldContain("Current cost: 5.00 EUR");
+        output.ShouldContain("Meter: D2s-m2");
+        (await WhatIf(OutputFormat.Console, region: true, Usage(1, "EUR"))).ShouldNotContain("Meter:");
         (await WhatIf(OutputFormat.Json, region: true, usage)).ShouldContain("\"RetailPrice\": 30"); // the price of the other meter
     }
 

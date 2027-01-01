@@ -41,10 +41,13 @@ public class CostAnalyzer
             costs.Where(i => i.Cost != 0 && !string.IsNullOrWhiteSpace(i.Currency)).Select(i => i.Currency));
 
         // The messages name the currency when there are several. Only a name that has several itself needs a series for each.
+        // Days without costs belong to all of them, as they show where costs start and end.
         var hasSeveralCurrencies = IsMixed(items);
         var groupedItems = items
             .GroupBy(i => i.Name)
-            .SelectMany(g => IsMixed(g) ? g.GroupBy(i => i.Currency?.ToUpperInvariant()).Cast<IEnumerable<CostDailyItem>>() : [g])
+            .SelectMany(g => IsMixed(g)
+                ? g.Where(i => i.Cost != 0).GroupBy(i => i.Currency?.ToUpperInvariant()).Select(c => c.Concat(g.Where(i => i.Cost == 0)))
+                : [g])
             .Select(g => g.OrderBy(i => i.Date).ToList())
             .ToList();
 

@@ -47,7 +47,9 @@ public class DetectAnomalyCommand : AsyncCommand<DetectAnomalySettings>
 
         if (settings.UseUSD)
         {
-            UsdCosts.ThrowIfMissing(dailyCost);
+            // The rows of a file are checked when it is read, before they are added up.
+            if (settings.Input == null)
+                UsdCosts.ThrowIfMissing(dailyCost);
             dailyCost = dailyCost.InUsd();
         }
 
