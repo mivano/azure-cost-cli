@@ -234,6 +234,19 @@ public class IgnoredOptionTests
     }
 
     [Fact]
+    public async Task DiffJson_LeavesOutRoundingDifferences()
+    {
+        // 0.1 + 0.2 - 0.3 is 5.5E-17, such as for a resource group with rows per charge type.
+        var source = Details(new DateOnly(2026, 10, 1), 0.3, ("same", 0.1), ("same", 0.2), ("tiny", 0));
+        var target = Details(new DateOnly(2026, 10, 1), 0.1 + 0.2, ("same", 0.3), ("tiny", 0.0001));
+
+        var json = JsonNode.Parse(await Write(new JsonOutputFormatter(), source, target, false))!;
+
+        json["byServiceNames"]!.AsArray().ShouldHaveSingleItem()!["ServiceName"]!.GetValue<string>().ShouldBe("tiny");
+        json["cost"]!.AsArray().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task DiffJson_AppliesTheQuery()
     {
         var details = Details(new DateOnly(2026, 10, 1), 10, ("a", 10));
