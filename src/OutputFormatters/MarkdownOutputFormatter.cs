@@ -338,7 +338,14 @@ public class MarkdownOutputFormatter : BaseOutputFormatter
 
     public override Task WriteDailyCost(DailyCostSettings settings, IEnumerable<CostDailyItem> dailyCosts)
     {
-       
+        if (!dailyCosts.Any())
+        {
+            Console.WriteLine("# Daily Costs");
+            Console.WriteLine();
+            Console.WriteLine("**No data found**");
+            return Task.CompletedTask;
+        }
+
         var currency = settings.UseUSD ? "USD" : dailyCosts.First().Currency;
 
         var markdown = new StringBuilder();

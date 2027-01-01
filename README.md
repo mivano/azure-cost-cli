@@ -429,9 +429,11 @@ azure-cost threshold service-spike --percentage 50
 | `--fixed-amount` | The highest increase as an amount. For `weekly-average`, the highest average per day. |
 | `--fail-on-threshold` | Exit with code 1 when the threshold is exceeded. Without it, the exit code is 0. |
 
-`forecast-deviation` gives an error (exit code -1) when there are costs, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure. With `--useUSD`, the same happens when Azure returns the forecast only in the billing currency.
+`forecast-deviation` gives an error (exit code -1) when there are costs or credits, but Azure returns no forecast. That happens for a period in the past, or when there is too little usage to base a forecast on. When the request for the forecast fails, such as without access, the exit code is also -1 and the error shows the status and the message of Azure. With `--useUSD`, the same happens when Azure returns the forecast only in the billing currency.
 
-Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold.
+Give at least one of `--percentage` and `--fixed-amount`. With both, one of them is enough to trigger. Only higher costs count: a decrease never exceeds the threshold. When the amount before is a credit, the percentage is relative to the size of that credit: from -50 to 100 is +300%.
+
+The output has the change and the limit (in JSON `ActualValue` and `ThresholdValue`, with `%` or the currency in `Unit`). With both options, these are percentages, unless only the amount triggered. The message always has both.
 
 Costs in different currencies give an error (exit code -1), as they cannot be added. Use `--useUSD` to check them in dollars.
 
@@ -803,6 +805,7 @@ azure-cost accumulatedCost -o markdown > costs.md 2> error.log
 | Connection failed | Check your network, VPN, proxy and certificates. |
 | A code that starts with `AADSTS` | A sign-in problem. Often, `az login` solves it. For an application, check its ID and secret. Conditional access policies need your administrator. Look up other codes at `https://login.microsoftonline.com/error?code=<number>`. |
 | Unknown option | Check the spelling, and see `--help` of the command. |
+| An option needs a value | In a script, check that the variable is set. An empty limit, date or scope is an error, as the check or query would be another one than you asked for. |
 | An option cannot be used with a command, or has no effect after `--` | Remove the option, as it would change nothing. |
 | Something else | Run the command again with `--debug` for the full error. Remove IDs and names before you share it. |
 

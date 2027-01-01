@@ -21,6 +21,18 @@ public class OptionValuesTests
     [InlineData("--percentage", "threshold", "daily-change", "--percentage", "--fail-on-threshold")]
     [InlineData("--query", "accumulatedCost", "--query", "-o", "json")]
     [InlineData("--fail-if-over", "accumulatedCost", "--fail-if-over", "--", "5")]
+    // An empty value, such as of a variable that is not set.
+    [InlineData("--fail-if-over", "accumulatedCost", "--fail-if-over", "")]
+    [InlineData("--fixed-amount", "threshold", "daily-change", "--percentage", "5", "--fixed-amount", " ")]
+    [InlineData("--percentage", "threshold", "daily-change", "--percentage", "")]
+    [InlineData("--min-coverage", "allocationCoverage", "--tag", "a", "--min-coverage", "")]
+    [InlineData("-s", "accumulatedCost", "-s", "")]
+    [InlineData("-g", "accumulatedCost", "-g", "")]
+    [InlineData("--billing-account", "accumulatedCost", "--billing-account", "")]
+    [InlineData("-e", "what-if", "region", "-b", "1", "-e", "")]
+    [InlineData("--from", "what-if", "region", "--from", "")]
+    [InlineData("--source-to", "diff", "--source-to", "")]
+    [InlineData("--compare-to", "diff", "--compare-to", "", "--compare-from", "")]
     public void OptionWithoutAValue_IsNamed(string option, params string[] args) =>
         OptionValues.FindError(args).ShouldBe($"{option} needs a value. Use --help after the command to see its options.");
 
@@ -36,6 +48,8 @@ public class OptionValuesTests
     [InlineData("dailyCosts", "--dimension", "ServiceName", "-o", "json")]
     [InlineData("dailyCosts", "--dimension=ServiceName", "-o:json")]
     [InlineData("accumulatedCost", "--query", "")]
+    [InlineData("accumulatedCost", "--filter", "", "--csv-culture", "", "-o", "")] // These have a meaning or their own message.
+    [InlineData("costByTag", "--tag", "")]
     [InlineData("accumulatedCost", "--query=a=")]
     [InlineData("costByTag", "--tag==")]
     [InlineData("costByTag", "--tag=:")]
