@@ -111,6 +111,26 @@ public class InputTests
         json.Output.ShouldNotContain("someone@example.com");
     }
 
+    [Theory]
+    [InlineData("TheLastMonth", "2026-11-30", "Within budget: The total of")]
+    [InlineData("MonthToDate", "2026-11-30", "Below budget so far: The total of")]
+    [InlineData("MonthToDate", null, "Within budget: The total of")] // Files of earlier versions do not tell when they were made.
+    public async Task CumulativeChart_KnowsWhetherThePeriodOfTheFileHadEnded(string timeframe, string? anchorDate, string expected)
+    {
+        var output = await CommandRunner.Run(CreateRetriever(),
+            ["accumulatedCost", "-s", Subscription, "--from", "2026-11-01", "--to", "2026-11-30", "--chart", "cumulative", "-o", "json"]);
+        var json = JsonNode.Parse(output.Output)!;
+        // Only a custom timeframe has dates.
+        (json["query"]!["timeframe"], json["query"]!["from"], json["query"]!["to"]) = (timeframe, null, null);
+        json["totals"]!["anchorDate"] = anchorDate;
+        json["cost"]![2]!["Date"] = "2026-11-30";
+        json["forecastedCosts"] = new JsonArray();
+
+        var actual = await CommandRunner.Run(NoAzure, ["accumulatedCost", "--input", "-", "--chart", "cumulative"], json.ToJsonString());
+
+        actual.Output.ShouldContain(expected);
+    }
+
     [Fact]
     public async Task Json_DoesNotFetchBudgets_WithoutTheCumulativeChart()
     {

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.WhatIf;
+using Spectre.Console.Cli;
 
 namespace AzureCostCli.Infrastructure;
 
@@ -137,4 +138,19 @@ public class ConfigFileValues
     public bool? UseUSD { get; set; }
     public MetricType? Metric { get; set; }
     public int? OthersCutoff { get; set; }
+
+    /// <summary>
+    /// Removes the values of options that are on the command line, as those win. The settings do not tell this for an
+    /// option with its default value, such as <c>-o console</c>.
+    /// </summary>
+    internal void RemoveGivenOptions(CommandContext context)
+    {
+        bool IsGiven(params string[] options) => OfflineData.FindOption(context, options) != null;
+
+        if (IsGiven("-o", "--output")) Output = null;
+        if (IsGiven("-t", "--timeframe")) Timeframe = null;
+        if (IsGiven("--useUSD")) UseUSD = null;
+        if (IsGiven("-m", "--metric")) Metric = null;
+        if (IsGiven("--others-cutoff")) OthersCutoff = null;
+    }
 }

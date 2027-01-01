@@ -207,6 +207,33 @@ public class IgnoredOptionTests
     }
 
     [Theory]
+    [InlineData("accumulatedCost", "-o", "console")]
+    [InlineData("accumulatedCost", "--output=console")]
+    [InlineData("accumulatedCost", "-t", "BillingMonthToDate")]
+    [InlineData("accumulatedCost", "--metric:ActualCost")]
+    [InlineData("accumulatedCost", "--others-cutoff", "10")]
+    [InlineData("accumulatedCost", "--useUSD", "false")]
+    public void OptionWithTheDefaultValue_WinsFromTheConfigFile(params string[] args)
+    {
+        var config = new ConfigFileValues
+        {
+            Output = OutputFormat.Json, Timeframe = TimeframeType.TheLastMonth, Metric = MetricType.AmortizedCost, OthersCutoff = 3, UseUSD = true
+        };
+        var settings = new AccumulatedCostSettings();
+
+        config.RemoveGivenOptions(new CommandContext(args, Mock.Of<IRemainingArguments>(), "accumulatedCost", null));
+        ConfigFileLoader.ApplyToSettings(settings, config);
+
+        // The other values still come from the file.
+        bool IsGiven(string option) => args.Any(a => a.StartsWith(option, StringComparison.Ordinal));
+        settings.Output.ShouldBe(IsGiven("-o") || IsGiven("--output") ? OutputFormat.Console : OutputFormat.Json);
+        settings.Timeframe.ShouldBe(IsGiven("-t") ? TimeframeType.BillingMonthToDate : TimeframeType.TheLastMonth);
+        settings.Metric.ShouldBe(IsGiven("--metric") ? MetricType.ActualCost : MetricType.AmortizedCost);
+        settings.OthersCutoff.ShouldBe(IsGiven("--others-cutoff") ? 10 : 3);
+        settings.UseUSD.ShouldBe(!IsGiven("--useUSD"));
+    }
+
+    [Theory]
     [InlineData("region", "--output", "9")]
     [InlineData("region", "--metric", "9")]
     [InlineData("devtest", "--output", "9")]

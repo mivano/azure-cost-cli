@@ -1213,7 +1213,7 @@ public class AzureCostApiRetriever : ICostRetriever
 
             double? currentSpendAmount = null;
             string currentSpendCurrency = null;
-            if (properties.TryGetProperty("currentSpend", out var currentSpend))
+            if (properties.TryGetProperty("currentSpend", out var currentSpend) && currentSpend.ValueKind == JsonValueKind.Object)
             {
                 currentSpendAmount = currentSpend.GetProperty("amount").GetDouble();
                 currentSpendCurrency = currentSpend.GetProperty("unit").GetString();
@@ -1221,7 +1221,7 @@ public class AzureCostApiRetriever : ICostRetriever
 
             double? forecastAmount = null;
             string forecastCurrency = null;
-            if (properties.TryGetProperty("forecastSpend", out var forecastSpend))
+            if (properties.TryGetProperty("forecastSpend", out var forecastSpend) && forecastSpend.ValueKind == JsonValueKind.Object)
             {
                 forecastAmount = forecastSpend.GetProperty("amount").GetDouble();
                 forecastCurrency = forecastSpend.GetProperty("unit").GetString();

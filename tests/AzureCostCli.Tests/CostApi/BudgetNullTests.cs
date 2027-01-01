@@ -5,7 +5,7 @@ using Xunit;
 
 namespace AzureCostCli.Tests.CostApi;
 
-/// <summary>Checks that budgets without notifications or contacts can be read.</summary>
+/// <summary>Checks that budgets without amounts, notifications or contacts can be read.</summary>
 public class BudgetNullTests
 {
     private static async Task<BudgetItem> Retrieve(string notifications)
@@ -21,6 +21,16 @@ public class BudgetNullTests
     [InlineData("")]
     [InlineData("\"notifications\": null,")]
     public async Task Budget_WithoutNotifications(string notifications) => (await Retrieve(notifications)).Notifications.ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"currentSpend\": null, \"forecastSpend\": null,")]
+    public async Task Budget_WithoutAmounts(string amounts)
+    {
+        var budget = await Retrieve(amounts);
+
+        (budget.CurrentSpendAmount, budget.ForecastAmount).ShouldBe((null, null));
+    }
 
     [Theory]
     [InlineData("\"contactEmails\": [], \"contactRoles\": []")]
