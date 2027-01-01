@@ -1,6 +1,7 @@
 using System.Globalization;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
+using AzureCostCli.Commands.AllocationCoverage;
 using AzureCostCli.Commands.Budgets;
 using AzureCostCli.Commands.CostByResource;
 using AzureCostCli.Commands.CostByTag;
@@ -36,6 +37,7 @@ internal static class CommandRunner
             config.AddCommand<DailyCostCommand>("dailyCosts");
             config.AddCommand<CostByResourceCommand>("costByResource");
             config.AddCommand<CostByTagCommand>("costByTag");
+            config.AddCommand<AllocationCoverageCommand>("allocationCoverage");
             config.AddCommand<DetectAnomalyCommand>("detectAnomalies");
             config.AddCommand<DiffCommand>("diff");
             config.AddCommand<BudgetsCommand>("budgets");

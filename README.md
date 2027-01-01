@@ -155,6 +155,7 @@ For Azure Government or Azure China, set the address of the API, ending with `/`
 | [`accumulatedCost`](#accumulated-cost) | Totals, forecast, and costs per service, location and resource group (default) |
 | [`costByResource`](#cost-by-resource) | Costs per resource |
 | [`costByTag`](#cost-by-tag) | Costs per value of a tag |
+| [`allocationCoverage`](#allocation-coverage) | Share of the costs that has the required tags |
 | [`dailyCosts`](#daily-costs) | Costs per day |
 | [`detectAnomalies`](#detect-anomalies) | Unexpected changes in the daily costs |
 | [`budgets`](#budgets) | Budgets, spending and forecast |
@@ -228,6 +229,16 @@ Tag: cost-center
   (untagged): 152.46 EUR (2 resources)
   innovation: 119.72 EUR (2 resources)
 ```
+
+### Allocation Coverage
+
+Checks what share of the costs has all required tags. Costs without a resource ID and without the required tags, such as tax, support or some marketplace charges, are shown separately as unattributed. Credits and refunds are excluded from the coverage percentage so they cannot hide untagged spend. When there are no positive costs, the status is `NoData` instead of 100%.
+
+```bash
+azure-cost allocationCoverage --tag cost-center --tag owner --min-coverage 85 --fail-on-threshold
+```
+
+Use `--tag` more than once for more required tags. With `--fail-on-threshold` (which needs `--min-coverage`), the exit code is 1 when coverage is below `--min-coverage` or when the status is `NoData`. `--top` limits the list of untagged resources (`0` shows all, default `10`).
 
 ### Daily Costs
 
@@ -571,7 +582,7 @@ cat costs.json | azure-cost accumulatedCost --input -
 |---------|--------------------------|
 | `accumulatedCost`, `dailyCosts`, `costByResource`, `budgets` | The same command |
 | `detectAnomalies` | `dailyCosts` |
-| `costByTag` | `costByResource`, made without `--exclude-meter-details` |
+| `costByTag`, `allocationCoverage` | `costByResource`, made without `--exclude-meter-details` |
 | `diff` | `accumulatedCost`, twice, with [`--compare-from` and `--compare-to`](#file-based-comparison) |
 
 ```bash
@@ -609,13 +620,13 @@ azure-cost dailyCosts --from 2026-12-01 --to 2026-12-25
 
 ## CI/CD Cost Gates
 
-`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource`, `costByTag` and `dailyCosts`, also with `--input`. Other commands give an error. The output is written first, so a file is still complete. The message goes to stderr:
+`--fail-if-over <amount>` gives exit code 1 when the total costs of the period are higher than the amount. It works for `accumulatedCost`, `costByResource`, `costByTag`, `allocationCoverage` and `dailyCosts`, also with `--input`. Other commands give an error. The output is written first, so a file is still complete. The message goes to stderr:
 
 ```text
 Cost threshold exceeded: 3,986.66 EUR > 500.00 EUR
 ```
 
-To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`.
+To check changes instead of totals, use the [`threshold` commands](#threshold-checks) with `--fail-on-threshold`. To check tag coverage, use [`allocationCoverage`](#allocation-coverage) with `--min-coverage` and `--fail-on-threshold`.
 
 | Exit code | Meaning |
 |-----------|---------|

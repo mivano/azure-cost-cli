@@ -16,6 +16,7 @@ src/
 │   ├── DailyCost/              # Daily costs grouped by dimension
 │   ├── CostByResource/         # Cost breakdown by resource
 │   ├── CostByTag/              # Cost breakdown by tag key(s)
+│   ├── AllocationCoverage/     # Dollar-weighted tag allocation coverage
 │   ├── Budgets/                # Azure budget information
 │   ├── DetectAnomaly/          # Anomaly detection on cost data
 │   ├── Diff/                   # Compare costs between two timeframes
@@ -112,6 +113,7 @@ azure-cost accumulatedCost -o json
 | `dailyCosts` | Show daily cost grouped by a dimension |
 | `costByResource` | Show cost details per resource |
 | `costByTag` | Show cost details by tag key(s) |
+| `allocationCoverage` | Evaluate dollar-weighted required tag allocation coverage |
 | `detectAnomalies` | Detect cost anomalies and trends |
 | `diff` | Compare costs between two timeframes |
 | `budgets` | Show configured budgets |

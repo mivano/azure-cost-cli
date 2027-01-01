@@ -13,7 +13,6 @@ env:
 
 permissions:
   contents: write
-  discussions: write
   id-token: write # GitHub OIDC token for NuGet trusted publishing
 
 jobs:
@@ -43,8 +42,8 @@ jobs:
 
     - name: Build and Pack
       run: |
-        dotnet build --configuration Release /p:Version=$TAG_NAME /p:AssemblyVersion=$TAG_NAME /p:FileVersion=$TAG_NAME
-        dotnet pack --configuration Release /p:PackageVersion=$TAG_NAME /p:Version=$TAG_NAME /p:AssemblyVersion=$TAG_NAME /p:FileVersion=$TAG_NAME --output nupkgs
+        dotnet build --configuration Release /p:Version="$TAG_NAME" /p:AssemblyVersion="$TAG_NAME" /p:FileVersion="$TAG_NAME"
+        dotnet pack --configuration Release /p:PackageVersion="$TAG_NAME" /p:Version="$TAG_NAME" /p:AssemblyVersion="$TAG_NAME" /p:FileVersion="$TAG_NAME" --output nupkgs
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v7
@@ -65,14 +64,21 @@ jobs:
         dotnet nuget push nupkgs/*.nupkg --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
     # The release action replaces the text of an existing release by the generated notes.
-    # Only generate them when nobody wrote notes in a (draft) release for this tag.
+    # Only generate them when it is certain that no (draft) release for this tag has notes.
+    # Not with `gh release view`: it also says "release not found" when only its draft lookup failed.
     - name: Check for existing release notes
       id: notes
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        BODY=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body || true)
-        if [ -n "$BODY" ]; then echo "generate=false" >> "$GITHUB_OUTPUT"; else echo "generate=true" >> "$GITHUB_OUTPUT"; fi
+        if WITH_NOTES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          --jq '.[] | select(.tag_name == env.TAG_NAME and (.body // "") != "") | .id'); then
+          if [ -n "$WITH_NOTES" ]; then GENERATE=false; else GENERATE=true; fi
+        else
+          GENERATE=false
+          echo "::warning title=Release notes not generated::Could not check for existing release notes for $TAG_NAME. Existing notes are kept; if the release has none, add them by hand."
+        fi
+        echo "generate=$GENERATE" >> "$GITHUB_OUTPUT"
 
     - name: Create GitHub Release
       id: create_release
