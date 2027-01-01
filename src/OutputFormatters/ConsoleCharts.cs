@@ -388,7 +388,7 @@ internal static class ConsoleCharts
     // ---- costByResource ----
 
     public static void WriteResources(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount, double totalCost, string currency)
+        int totalCount, double totalCost, string currency, ResourceTotals? totals = null)
     {
         currency = settings.UseUSD ? "USD" : currency;
 
@@ -411,11 +411,11 @@ internal static class ConsoleCharts
         if (settings.Chart == ResourceChart.Pareto)
         {
             // With --top, the other resources are not in the list, but do count for the total.
-            var isPartial = totalCount > items.Count;
-            var count = isPartial ? totalCount : positive.Count;
+            // The chart compares positive costs, so it does not use the net total, which includes credits.
+            var count = totals?.PositiveCount ?? (totalCount > items.Count ? totalCount : positive.Count);
             var chart = new ParetoChart
             {
-                Total = isPartial ? totalCost : null,
+                Total = totals?.PositiveCost ?? (totalCount > items.Count ? totalCost : null),
                 TotalCount = count,
                 MaxItems = settings.OthersCutoff,
                 ValueFormatter = value => Format(value, currency)
@@ -445,7 +445,7 @@ internal static class ConsoleCharts
 
         void AddCredits()
         {
-            var credits = items.Where(i => i.Cost < 0).Sum(i => i.Cost);
+            var credits = totals?.Credits ?? items.Where(i => i.Cost < 0).Sum(i => i.Cost);
             if (credits < 0)
                 notes.Add(new Text($"Credits and refunds, not in the chart: {Format(credits, currency)}", ChartColors.Dim));
         }

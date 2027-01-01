@@ -91,7 +91,7 @@ public class TextOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD")
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null)
     {
         if (settings.SkipHeader == false)
         {
@@ -118,7 +118,7 @@ public class TextOutputFormatter : BaseOutputFormatter
             if (settings.ExcludeMeterDetails == false)
             {
                 foreach (var metered in resources
-                             .Where(a => a.ResourceId == resource.ResourceId)
+                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
                              .OrderByDescending(a => a.Cost))
                 {
                     Console.WriteLine(

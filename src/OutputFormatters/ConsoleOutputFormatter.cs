@@ -266,11 +266,11 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
     }
 
     public override Task WriteCostByResource(CostByResourceSettings settings, IEnumerable<CostResourceItem> resources,
-        int totalCount = 0, double totalCost = 0, string currency = "USD")
+        int totalCount = 0, double totalCost = 0, string currency = "USD", ResourceTotals? totals = null)
     {
         if (settings.Chart != ResourceChart.Table)
         {
-            ConsoleCharts.WriteResources(settings, resources, totalCount, totalCost, currency);
+            ConsoleCharts.WriteResources(settings, resources, totalCount, totalCost, currency, totals);
             return Task.CompletedTask;
         }
 
@@ -312,7 +312,7 @@ public class ConsoleOutputFormatter : BaseOutputFormatter
                     .AddColumn("Cost", column => column.RightAligned());
 
                 foreach (var metered in resources
-                             .Where(a => a.ResourceId == resource.ResourceId)
+                             .Where(a => string.Equals(a.ResourceId, resource.ResourceId, StringComparison.OrdinalIgnoreCase))
                              .OrderByDescending(a => a.Cost))
                 {
                     subTable.AddRow(new Markup(metered.ServiceName.EscapeMarkup()),
