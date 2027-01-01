@@ -67,32 +67,9 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
 
                 List<CostItem> forecastedCosts = new List<CostItem>();
 
-                // Check if the 'settings.To' date is equal to or greater than today's date
                 DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
-                DateOnly forecastStartDate;
                 DateOnly toDate = settings.GetToDate();
-
-                switch (settings.Timeframe)
-                {
-                    case TimeframeType.BillingMonthToDate:
-                    case TimeframeType.MonthToDate:
-                        forecastStartDate =
-                            DateOnly.FromDateTime(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
-                        break;
-                    case TimeframeType.TheLastBillingMonth:
-                    case TimeframeType.TheLastMonth:
-                        // These timeframes are entirely in the past; no forecast needed
-                        forecastStartDate = default;
-                        break;
-                    case TimeframeType.WeekToDate:
-                        forecastStartDate =
-                            DateOnly.FromDateTime(DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek));
-                        break;
-                    default:
-                        // Custom Timeframe
-                        forecastStartDate = toDate >= today ? today : default;
-                        break;
-                }
+                DateOnly forecastStartDate = GetForecastStart(settings.Timeframe, today, toDate);
 
                 // An input file has the forecast that belongs to its costs, also when that period is in the past by now.
                 if (forecastStartDate != default || settings.Input != null)
@@ -155,4 +132,17 @@ public class AccumulatedCostCommand : AsyncCommand<AccumulatedCostSettings>
         var currency = settings.UseUSD ? "USD" : accumulatedCost.Costs.FirstOrDefault()?.Currency ?? "USD";
         return CommandHelpers.CheckCostThreshold(totalCost, settings.FailIfOver, currency);
     }
+
+    /// <summary>Returns the first day of the forecast, or <c>default</c> when the period needs none.</summary>
+    /// <param name="timeframe">The period of the costs.</param>
+    /// <param name="today">The current date in UTC, as Azure uses that too.</param>
+    /// <param name="to">The last day of a custom period.</param>
+    internal static DateOnly GetForecastStart(TimeframeType timeframe, DateOnly today, DateOnly to) => timeframe switch
+    {
+        TimeframeType.BillingMonthToDate or TimeframeType.MonthToDate => new DateOnly(today.Year, today.Month, 1),
+        // Entirely in the past
+        TimeframeType.TheLastBillingMonth or TimeframeType.TheLastMonth => default,
+        TimeframeType.WeekToDate => today.AddDays(-(int)today.DayOfWeek),
+        _ => to >= today ? today : default
+    };
 }
