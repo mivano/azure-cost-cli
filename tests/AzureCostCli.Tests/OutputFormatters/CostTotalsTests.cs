@@ -10,7 +10,7 @@ namespace AzureCostCli.Tests.OutputFormatters;
 
 /// <summary>
 /// Today, Yesterday, Last 7 days and Last 30 days of accumulatedCost in json, text, markdown and console.
-/// A live run keeps counting from today (UTC); only periods that end before yesterday, and --input, count from their end.
+/// A live run keeps counting from today (UTC); only periods that ended more than 29 days ago (then all four old values were 0), and --input, count from their end.
 /// </summary>
 [Collection("ConsoleOutputTests")]
 public class CostTotalsTests
@@ -20,6 +20,9 @@ public class CostTotalsTests
     private sealed class FixedTime(DateOnly today) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(today.ToDateTime(new TimeOnly(23, 30)), TimeSpan.Zero);
+
+        // Far from UTC, so that a test fails when the code uses the local date.
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Kiritimati");
     }
 
     private static TimeProvider Clock(DateOnly? today = null) => new FixedTime(today ?? Today);
@@ -131,14 +134,50 @@ public class CostTotalsTests
         json["totals"]!["totalCostInTimeframe"]!.GetValue<double>().ShouldBe(Sum(details, _ => true));
     }
 
-    [Fact]
-    public async Task Live_CustomPeriodEndingTwoDaysAgo_CountsFromTheEnd()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(29)]
+    public async Task Live_CustomPeriodEndedTwoToTwentyNineDaysAgo_KeepsExactlyTheOldTotals(int daysAgo)
     {
-        var end = Today.AddDays(-2);
-        var json = await Json(new AccumulatedCostSettings { Timeframe = TimeframeType.Custom, From = new(2026, 11, 1), To = end }, Details(end));
+        var end = Today.AddDays(-daysAgo);
+        var details = Details(end);
+        var json = await Json(new AccumulatedCostSettings { Timeframe = TimeframeType.Custom, From = end.AddDays(-28), To = end }, details);
 
-        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-12-13");
-        Total(json, "todaysCost").ShouldBe(13);
+        // Old values: counted from today, so the last 7 days are mostly empty and the last 30 days still hold part of the period.
+        ShouldBeMeasuredFromToday(json, details);
+        Total(json, "todaysCost").ShouldBe(0);
+        Total(json, "lastThirtyDaysCost").ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task Live_PeriodEndedTwentyNineDaysAgo_Example_1December_To_29December_On_1January()
+    {
+        var today = new DateOnly(2027, 1, 1);
+        var end = new DateOnly(2026, 12, 29);
+        var details = Details(end);
+        var json = await Json(new AccumulatedCostSettings { Timeframe = TimeframeType.Custom, From = new(2026, 12, 1), To = end }, details, today);
+
+        Total(json, "lastSevenDaysCost").ShouldBe(Sum(details, c => c.Date >= today.AddDays(-6)));
+        Total(json, "lastThirtyDaysCost").ShouldBe(Sum(details, c => c.Date >= today.AddDays(-29)));
+        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2027-01-01");
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(40)]
+    public async Task Live_CustomPeriodEndedMoreThanTwentyNineDaysAgo_CountsFromTheEnd(int daysAgo)
+    {
+        var end = Today.AddDays(-daysAgo);
+        var details = Details(end);
+        var json = await Json(new AccumulatedCostSettings { Timeframe = TimeframeType.Custom, From = end.AddDays(-35), To = end }, details);
+
+        // The old values were all 0 here.
+        Sum(details, c => c.Date >= Today.AddDays(-29)).ShouldBe(0);
+        Total(json, "todaysCost").ShouldBe(end.Day);
+        Total(json, "yesterdayCost").ShouldBe(end.AddDays(-1).Day);
+        Total(json, "lastSevenDaysCost").ShouldBe(Sum(details, c => c.Date >= end.AddDays(-6)));
+        Total(json, "lastThirtyDaysCost").ShouldBe(Sum(details, c => c.Date >= end.AddDays(-29)));
+        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe(end.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Theory]
@@ -146,11 +185,20 @@ public class CostTotalsTests
     [InlineData(TimeframeType.TheLastBillingMonth)]
     public async Task Live_TheLastMonth_CountsFromTheLastDayWithCosts(TimeframeType timeframe)
     {
-        var end = new DateOnly(2026, 11, 30);
-        var json = await Json(new AccumulatedCostSettings { Timeframe = timeframe }, Details(end, 30));
+        var end = new DateOnly(2026, 10, 31);
+        var json = await Json(new AccumulatedCostSettings { Timeframe = timeframe }, Details(end, 31));
 
-        Total(json, "todaysCost").ShouldBe(30);
-        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-11-30");
+        Total(json, "todaysCost").ShouldBe(31);
+        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-10-31");
+    }
+
+    [Fact]
+    public async Task Live_TheLastMonthEndedThreeWeeksAgo_KeepsTheOldMeaning()
+    {
+        var details = Details(Today.AddDays(-15), 30);
+        var json = await Json(new AccumulatedCostSettings { Timeframe = TimeframeType.TheLastMonth }, details);
+
+        ShouldBeMeasuredFromToday(json, details);
     }
 
     [Fact]
@@ -192,6 +240,37 @@ public class CostTotalsTests
         Total(json, "todaysCost").ShouldBe(20);
         Total(json, "yesterdayCost").ShouldBe(19);
         json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-03-20");
+    }
+
+    [Fact]
+    public async Task Input_OldFileWithQueryToLaterThanTheData_UsesTheEarlierDate()
+    {
+        var end = new DateOnly(2026, 3, 20);
+        var details = Details(end);
+        var json = await Json(new AccumulatedCostSettings { Input = "costs.json", To = new DateOnly(2026, 3, 31) }, details);
+
+        Total(json, "todaysCost").ShouldBe(20);
+        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-03-20");
+    }
+
+    [Fact]
+    public async Task Input_OldFileWithPeriodEndedTwoWeeksAgo_KeepsTheOldMeaning()
+    {
+        var details = Details(Today.AddDays(-14));
+        ShouldBeMeasuredFromToday(await Json(new AccumulatedCostSettings { Input = "costs.json", To = Today.AddDays(-14) }, details), details);
+    }
+
+    [Fact]
+    public async Task Input_AnchorDateInTheFile_IsUsedExactly_AlsoForAPeriodThatEndedMonthsAgo()
+    {
+        var end = new DateOnly(2026, 3, 31);
+        var details = Details(end, anchorDate: new DateOnly(2026, 4, 2));
+        var json = await Json(new AccumulatedCostSettings { Input = "costs.json" }, details);
+
+        json["totals"]!["anchorDate"]!.GetValue<string>().ShouldBe("2026-04-02");
+        Total(json, "todaysCost").ShouldBe(0);
+        Total(json, "yesterdayCost").ShouldBe(0);
+        Total(json, "lastSevenDaysCost").ShouldBe(Sum(details, c => c.Date >= new DateOnly(2026, 3, 27) && c.Date <= new DateOnly(2026, 4, 2)));
     }
 
     [Fact]
@@ -281,6 +360,18 @@ public class CostTotalsTests
         var old = await Console_(new DateOnly(2026, 3, 31), Today);
         old.ShouldContain("3/31/2026");
         old.ShouldContain("31.00 EUR");
+    }
+
+    [Fact]
+    public void Calculate_CountsNothingAfterTheAnchor_ButTheTotalHasEverything()
+    {
+        var anchor = new DateOnly(2026, 3, 10);
+        var totals = CostTotals.Calculate(Details(new DateOnly(2026, 3, 20), 30).Costs, anchor, Today, useUsd: false);
+
+        totals.Today.ShouldBe(10);
+        totals.LastSevenDays.ShouldBe(Enumerable.Range(4, 7).Sum());
+        totals.LastThirtyDays.ShouldBe(Enumerable.Range(19, 10).Sum() + Enumerable.Range(1, 10).Sum());
+        totals.Total.ShouldBe(Sum(Details(new DateOnly(2026, 3, 20), 30), _ => true));
     }
 
     [Fact]
