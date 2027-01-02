@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using AzureCostCli.Commands;
 using AzureCostCli.Commands.AccumulatedCost;
@@ -28,7 +29,7 @@ public class RetrievalEdgeCaseTests
         var today = timeframe == TimeframeType.WeekToDate ? new DateOnly(2026, 10, 31) : new DateOnly(2026, 11, 1);
 
         AccumulatedCostCommand.GetForecastStart(timeframe, today, today)
-            .ShouldBe(expected == null ? default : DateOnly.ParseExact(expected, "yyyy-MM-dd"));
+            .ShouldBe(expected == null ? default : DateOnly.ParseExact(expected, "yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     [Fact]

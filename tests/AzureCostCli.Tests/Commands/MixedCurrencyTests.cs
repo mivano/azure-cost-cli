@@ -1,3 +1,4 @@
+using System.Globalization;
 using AzureCostCli.Commands;
 using AzureCostCli.CostApi;
 using AzureCostCli.Tests.CostApi;
@@ -171,7 +172,7 @@ public class MixedCurrencyTests
 
     /// <summary>Each row is "currency cost costUsd".</summary>
     private static List<CostItem> Items(string[] rows) => rows.Select(r => r.Split(' '))
-        .Select(r => new CostItem(new DateOnly(2024, 1, 1), int.Parse(r[1]), int.Parse(r[2]), r[0])).ToList();
+        .Select(r => new CostItem(new DateOnly(2024, 1, 1), int.Parse(r[1], CultureInfo.InvariantCulture), int.Parse(r[2], CultureInfo.InvariantCulture), r[0])).ToList();
 
     private static string Accumulated(string currency, string forecastCurrency, string? secondCurrency = null, string service = "EUR") => $$"""
         {"cost":[{{Cost("2024-01-01", currency)}},{{Cost("2024-01-02", secondCurrency ?? currency)}}],
