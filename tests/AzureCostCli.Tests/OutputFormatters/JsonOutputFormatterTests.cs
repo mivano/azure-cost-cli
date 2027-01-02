@@ -212,8 +212,7 @@ public class JsonOutputFormatterTests
     [Fact]
     public async Task WriteCostByResource_WithJsoncFormat_ProducesColoredJsonOutput()
     {
-        // Arrange - Jsonc uses AnsiConsole.Write() which bypasses Console.SetOut(),
-        // so we verify it executes without throwing rather than capturing output.
+        // Capture AnsiConsole output so it does not interfere with the xUnit v3 runner's console protocol.
         var settings = new CostByResourceSettings { Output = OutputFormat.Jsonc };
         var resources = new List<CostResourceItem>
         {
@@ -222,8 +221,10 @@ public class JsonOutputFormatterTests
                 "Virtual Machines", "Standard", "D2s v3", new Dictionary<string, string>(), "USD")
         };
 
-        // Act & Assert - Should not throw
-        await _formatter.WriteCostByResource(settings, resources);
+        var output = await ConsoleCapture.Run(120, true, () => _formatter.WriteCostByResource(settings, resources));
+
+        output.ShouldContain("\u001b[");
+        output.ShouldContain("test-vm");
     }
 
     [Fact]
