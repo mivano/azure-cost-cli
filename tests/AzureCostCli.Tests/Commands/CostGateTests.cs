@@ -288,7 +288,7 @@ public class CostGateTests
             "dailyCosts --chart sparkline", "costByResource --chart treemap", "costByResource --chart pareto", "detectAnomalies --chart sparkline",
             "budgets --chart gauge", $"{Diff} --chart waterfall", $"{Diff} --chart treemap"
         ];
-        return new TheoryData<string>([.. commands.SelectMany(c => Enum.GetNames<OutputFormat>().Select(f => $"{c} -o {f}")), .. charts]);
+        return new TheoryData<string>(commands.SelectMany(c => Enum.GetNames<OutputFormat>().Select(f => $"{c} -o {f}")).Concat(charts));
     }
 
     [Theory]
